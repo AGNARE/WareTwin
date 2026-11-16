@@ -1,7 +1,66 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { API_BASE, type TwinState } from '../api'
 import { Scene } from '../scene/Scene'
 import { KpiColumn, Legend, ShipmentCard, SidePanel, TopBar } from '../ui/Panels'
+import { QueuePanel } from '../ui/Queue'
+
+type DemoState = { site: string; started: boolean; paused: boolean }
+
+function DemoBar({ site }: { site: string }) {
+  const [demo, setDemo] = useState<DemoState | null>(null)
+  const [busy, setBusy] = useState('')
+
+  const load = useCallback(() => {
+    fetch(`${API_BASE}/api/demo/state`)
+      .then((r) => r.json() as Promise<DemoState>)
+      .then(setDemo)
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    load()
+    const timer = window.setInterval(load, 3000)
+    return () => window.clearInterval(timer)
+  }, [load])
+
+  const action = async (kind: 'start' | 'pause' | 'reset') => {
+    setBusy(kind)
+    try {
+      await fetch(`${API_BASE}/api/demo/${kind}`, { method: 'POST' })
+      if (kind === 'reset') window.location.reload()
+      else load()
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const paused = demo?.paused ?? false
+
+  return (
+    <div className="demo-bar panel">
+      <span className={`demo-dot ${paused ? 'paused' : ''}`} />
+      <span className="demo-label">{paused ? 'пауза' : 'демо идёт'}</span>
+      <button type="button" className="btn btn-small btn-ghost"
+        disabled={busy !== '' || !paused} onClick={() => action('start')}>
+        Продолжить
+      </button>
+      <button type="button" className="btn btn-small btn-ghost"
+        disabled={busy !== '' || paused} onClick={() => action('pause')}>
+        Пауза
+      </button>
+      <button type="button" className="btn btn-small"
+        disabled={busy !== ''} onClick={() => action('reset')}>
+        Сброс
+      </button>
+      <span
+        className="demo-note"
+        title="Планировка площадки приблизительная, операционные данные синтетические. Учебный проект по открытым материалам."
+      >
+        учебная модель · {site}
+      </span>
+    </div>
+  )
+}
 
 export function Overview({ states, active, onSelect, connected, state }: {
   states: Record<string, TwinState>
@@ -30,8 +89,10 @@ export function Overview({ states, active, onSelect, connected, state }: {
         connected={connected}
         clock={state.clock.time}
       />
+      <DemoBar site={state.site.code} />
       <KpiColumn state={state} />
       <SidePanel state={state} cvReady={cvReady} />
+      <QueuePanel site={state.site.code} queue={state.queue} />
       <ShipmentCard state={state} />
       <Legend />
     </div>

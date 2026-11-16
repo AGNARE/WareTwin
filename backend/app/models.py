@@ -48,6 +48,8 @@ class Dock(Base):
     x: Mapped[float] = mapped_column(Float, default=0.0)
     z: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String(16), default="free")  # free | docking | loading
+    # Тип дока: general — универсальный, cold — холодовой (только для грузов «cold»)
+    kind: Mapped[str] = mapped_column(String(16), default="general")
 
     site: Mapped["Site"] = relationship(back_populates="docks")
 
@@ -88,6 +90,16 @@ class Truck(Base):
     eta_minute: Mapped[float] = mapped_column(Float, default=0.0)
     x: Mapped[float] = mapped_column(Float, default=-60.0)
     z: Mapped[float] = mapped_column(Float, default=34.0)
+    # Тип груза: dry — обычный, cold — холодовой (нужен холодовой док)
+    cargo: Mapped[str] = mapped_column(String(16), default="dry")
+    # Таймстемпы рейса (абсолютные минуты) — из них считаются метрики
+    gate_arrived_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    dock_assigned_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    dock_arrived_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loading_start_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loading_end_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    departed_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exited_abs: Mapped[float | None] = mapped_column(Float, nullable=True)
     heading: Mapped[float] = mapped_column(Float, default=0.0)
     loading_started: Mapped[float | None] = mapped_column(Float, nullable=True)
     loading_minutes: Mapped[float] = mapped_column(Float, default=6.0)

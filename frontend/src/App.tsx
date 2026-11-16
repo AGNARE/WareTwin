@@ -107,7 +107,8 @@ export default function App() {
   const capture = useMemo(
     () => new URLSearchParams(window.location.search).has('capture'), [])
   const [page, setPage] = useState<PageId>(readPage)
-  const [active, setActive] = useState('WH-01')
+  // по умолчанию открываем демонстрационную площадку
+  const [active, setActive] = useState('SL-01')
   const [role, setRole] = useState<string>(
     () => window.localStorage.getItem('waretwin-role') ?? 'dispatcher')
   const [focus, setFocus] = useState<{ page: PageId; query: string; nonce: number } | null>(null)

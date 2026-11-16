@@ -22,6 +22,7 @@ export interface Dock {
   x: number
   z: number
   status: DockStatus
+  kind: string
   truck: string | null
 }
 
@@ -64,6 +65,15 @@ export interface TwinEvent {
   type: string
   message: string
   severity: 'info' | 'ok' | 'warn'
+}
+
+export interface QueueItem {
+  code: string
+  carrier: string
+  cargo: string
+  gate_arrived: string
+  waiting_min: number
+  shipment: string | null
 }
 
 export interface Kpi {
@@ -115,6 +125,7 @@ export interface TwinState {
   pallets: Pallet[]
   inventory: InventoryItem[]
   shipments: Shipment[]
+  queue: QueueItem[]
   events: TwinEvent[]
   layout: Layout
 }

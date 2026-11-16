@@ -7,6 +7,12 @@
 
 ![WareTwin](docs/shot-final.png)
 
+**Демонстрационный кейс:** площадка `SL-01 · Smart Logistic · Бишкек` — учебная
+модель по открытым материалам. Планировка приблизительная, операционные данные
+синтетические, сотрудничество с компанией не подтверждено. Сценарий показа:
+[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), модель площадки и допущения:
+[docs/DEMO_SITE.md](docs/DEMO_SITE.md).
+
 Документация: [пояснительная записка](docs/REPORT.md) · [продукт и ценность](docs/PRODUCT.md) · [модули и бизнес-идея](docs/MODULES.md) · [CV-модуль](docs/CV.md) · [API](docs/API.md) · [сценарий защиты](docs/ZASHITA.md) · [результаты QA](docs/QA.md)
 
 ## Зачем

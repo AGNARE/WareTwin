@@ -76,6 +76,68 @@ def reassign_dock(payload: dict = Body(...), db: Session = Depends(get_db)) -> d
     return {"ok": True, "dock": target.code, "from": old_code, "truck": truck.code}
 
 
+@router.get("/dock-options")
+def dock_options(site: str = "WH-01", truck: str = "",
+                 db: Session = Depends(get_db)) -> dict:
+    """Варианты доков для ожидающей машины — с причиной отказа."""
+    site_row = db.scalar(select(Site).where(Site.code == site))
+    if site_row is None:
+        raise HTTPException(status_code=404, detail="площадка не найдена")
+
+    row = db.scalar(select(Truck).where(
+        Truck.site_id == site_row.id, Truck.code == truck))
+    if row is None:
+        raise HTTPException(status_code=404, detail="машина не найдена")
+
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site_row.id)
+                            .order_by(Dock.id)))
+    options = []
+    for dock in docks:
+        reason = engine.dock_reason(dock, row)
+        options.append({
+            "code": dock.code,
+            "kind": dock.kind,
+            "status": dock.status,
+            "available": not reason,
+            "reason": reason,
+        })
+
+    return {"truck": row.code, "cargo": row.cargo, "status": row.status,
+            "docks": options}
+
+
+@router.post("/assign-dock")
+def assign_dock(payload: dict = Body(...), db: Session = Depends(get_db)) -> dict:
+    """Назначить ожидающей машине конкретный док. Ошибки объясняются словами."""
+    site, minute, abs_minute = _context(db, str(payload.get("site", "WH-01")))
+    _deny_viewer(payload)
+    actor = str(payload.get("actor") or DEFAULT_ACTOR)
+
+    truck = db.scalar(select(Truck).where(
+        Truck.site_id == site.id, Truck.code == str(payload.get("truck", ""))))
+    if truck is None:
+        raise HTTPException(status_code=404, detail="машина не найдена")
+    if truck.status != "at_gate":
+        raise HTTPException(status_code=409,
+                            detail="машина не в очереди: док можно назначить только ожидающей")
+
+    dock = db.scalar(select(Dock).where(
+        Dock.site_id == site.id, Dock.code == str(payload.get("dock", ""))))
+    if dock is None:
+        raise HTTPException(status_code=404, detail="док не найден")
+
+    reason = engine.dock_reason(dock, truck)
+    if reason:
+        raise HTTPException(status_code=409, detail=f"док {dock.code} недоступен: {reason}")
+
+    engine._dock_assign(db, site, truck, dock, minute, abs_minute, "manual")
+    engine._event(db, site, minute, "ACTION_DOCK_ASSIGNED",
+                  f"{actor}: {truck.code} назначен на {dock.code}", "ok")
+    db.commit()
+
+    return {"ok": True, "truck": truck.code, "dock": dock.code}
+
+
 @router.post("/accept-inbound")
 def accept_inbound(payload: dict = Body(...), db: Session = Depends(get_db)) -> dict:
     """Досрочно подтвердить приёмку: паллеты сразу уходят на пол склада."""

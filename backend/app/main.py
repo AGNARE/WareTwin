@@ -15,6 +15,8 @@ from .api.alerts import router as alerts_router
 from .api.cv import router as cv_router
 from .api.export import router as export_router
 from .api.dataset import router as dataset_router
+from .api.demo import STATE as DEMO_STATE
+from .api.demo import router as demo_router
 from .api.pages import router as pages_router
 from .api.routes import router
 from .config import TICK_SECONDS
@@ -87,6 +89,8 @@ def _all_states() -> dict:
 async def simulation_loop() -> None:
     while True:
         await asyncio.sleep(TICK_SECONDS)
+        if DEMO_STATE.paused:
+            continue
         try:
             await asyncio.to_thread(_tick)
             states = await asyncio.to_thread(_all_states)
@@ -140,6 +144,7 @@ app.include_router(pages_router)
 app.include_router(alerts_router)
 app.include_router(actions_router)
 app.include_router(export_router)
+app.include_router(demo_router)
 
 
 @app.get("/")

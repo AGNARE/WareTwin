@@ -91,6 +91,19 @@ def alerts(site: str = "WH-01", db: Session = Depends(get_db)) -> dict:
             "все доки заняты — машины стоят на КПП",
             "shipments")
 
+    # 4a. Машина ждёт дольше допустимого — главное оповещение сценария
+    from ..sim import engine as sim_engine
+
+    limit = (sim_engine.DEMO_WAIT_LIMIT_MIN
+             if site_row.code == sim_engine.DEMO_SITE_CODE else sim_engine.WAIT_LIMIT_MIN)
+    for truck in waiting:
+        if truck.gate_arrived_abs and now_abs - truck.gate_arrived_abs > limit:
+            minutes = int(now_abs - truck.gate_arrived_abs)
+            add("queue_wait", "warn",
+                f"{truck.code} ждёт {minutes} мин",
+                f"{truck.carrier}, груз: {truck.cargo} — превышено допустимое ожидание ({limit} мин)",
+                "shipments", truck.code)
+
     # 4b. Доки почти заняты — повод проверить расписание
     busy = len([d for d in docks if d.status != "free"])
     if busy >= max(1, len(docks) - 1):

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Html } from '@react-three/drei'
 import type { Dock, Layout } from '../api'
 
 const v = (x: number, y: number, z: number): [number, number, number] => [x, y, z]
@@ -136,6 +137,9 @@ export function Warehouse({ layout, docks }: { layout: Layout; docks: Dock[] }) 
             <boxGeometry args={[7.6, 0.14, 0.14]} />
             <meshStandardMaterial color="#facc15" />
           </mesh>
+          <Html position={v(0, 6.1, 0.6)} center className="scene-label">
+            {dock.code}
+          </Html>
           <mesh position={v(0, 5.2, 0.35)}>
             <sphereGeometry args={[0.3, 16, 16]} />
             <meshStandardMaterial
@@ -229,8 +233,15 @@ export function SiteFence({ layout }: { layout: Layout }) {
         </group>
       ))}
 
+      <Html position={v(0, 3.2, 24)} center className="scene-zone">
+        зона ожидания
+      </Html>
+
       {/* КПП */}
       <group position={v(layout.gate.x, 0, layout.road.z - 3.2)}>
+        <Html position={v(0, 4.4, 0)} center className="scene-zone">
+          КПП
+        </Html>
         <mesh position={v(0, 1.4, 0)} castShadow>
           <boxGeometry args={[3.4, 2.8, 2.4]} />
           <meshStandardMaterial color="#ffffff" />

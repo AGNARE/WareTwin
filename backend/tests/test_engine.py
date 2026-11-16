@@ -58,7 +58,7 @@ def test_snapshot_contract():
     for _ in range(60):
         engine.tick(db, rng, step=1.0)
 
-    snap = engine.snapshot(db, "WH-01")
+    snap = engine.snapshot(db, "SL-01")
     for key in ("site", "clock", "kpi", "docks", "trucks", "pallets",
                 "inventory", "shipments", "events", "layout"):
         assert key in snap, f"в снимке нет секции {key}"
@@ -90,7 +90,7 @@ def test_overnight_run_keeps_pipeline_alive():
     trucks = db.scalar(select(func.count()).select_from(Truck)) or 0
     assert trucks > 0, "на площадке не осталось машин"
 
-    snap = engine.snapshot(db, "WH-01")
+    snap = engine.snapshot(db, "SL-01")
     assert snap["kpi"]["avg_dwell_min"] < 240
     db.close()
 
