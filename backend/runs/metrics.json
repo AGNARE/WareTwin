@@ -1,0 +1,26 @@
+{
+  "weights": "C:\\Users\\Tima\\Projects\\waretwin\\backend\\runs\\waretwin-synth\\weights\\best.pt",
+  "images": 135,
+  "mAP50": 0.861,
+  "mAP50-95": 0.647,
+  "per_class": {
+    "pallet": {
+      "precision": 0.596,
+      "recall": 0.55,
+      "mAP50": 0.615,
+      "mAP50-95": 0.321
+    },
+    "forklift": {
+      "precision": 0.914,
+      "recall": 0.97,
+      "mAP50": 0.982,
+      "mAP50-95": 0.743
+    },
+    "truck": {
+      "precision": 0.932,
+      "recall": 0.993,
+      "mAP50": 0.987,
+      "mAP50-95": 0.878
+    }
+  }
+}

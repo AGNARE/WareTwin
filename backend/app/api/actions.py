@@ -1,0 +1,99 @@
+"""Действия пользователя: то, что меняет состояние склада, а не только смотрит.
+
+Каждое действие пишет событие с префиксом ACTION_ — по нему видно, кто и когда
+вмешался в процесс. Это важно и для демо, и для разбора инцидентов.
+"""
+from __future__ import annotations
+
+import random
+
+from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import Dock, Inbound, SimClock, Site, Truck
+from ..sim import engine, layout as L
+
+router = APIRouter(prefix="/api/actions", tags=["actions"])
+DEFAULT_ACTOR = "OPS"
+
+
+def _deny_viewer(payload: dict) -> None:
+    """Роль «наблюдатель» не имеет права менять состояние склада."""
+    if str(payload.get("role", "")).lower() in ("viewer", "наблюдатель"):
+        raise HTTPException(status_code=403,
+                            detail="роль «наблюдатель» не может менять склад")
+
+
+def _context(db: Session, site_code: str) -> tuple[Site, float, float]:
+    site = db.scalar(select(Site).where(Site.code == site_code))
+    if site is None:
+        raise HTTPException(status_code=404, detail="площадка не найдена")
+    clock = db.get(SimClock, 1)
+    minute = clock.minute if clock else 0.0
+    abs_minute = ((clock.day - 1) * 1440 + minute) if clock else minute
+    return site, minute, abs_minute
+
+
+@router.post("/reassign-dock")
+def reassign_dock(payload: dict = Body(...), db: Session = Depends(get_db)) -> dict:
+    """Переставить машину на свободный док."""
+    site, minute, abs_minute = _context(db, str(payload.get("site", "WH-01")))
+    truck_code = str(payload.get("truck", ""))
+    actor = str(payload.get("actor") or DEFAULT_ACTOR)
+    _deny_viewer(payload)
+
+    truck = db.scalar(select(Truck).where(
+        Truck.site_id == site.id, Truck.code == truck_code))
+    if truck is None:
+        raise HTTPException(status_code=404, detail="машина не найдена")
+    if truck.status not in ("docking", "loading"):
+        raise HTTPException(status_code=409, detail="машина не у дока")
+
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
+    target = next((d for d in docks if d.status == "free"), None)
+    if target is None:
+        raise HTTPException(status_code=409, detail="нет свободных доков")
+
+    old = db.get(Dock, truck.dock_id) if truck.dock_id else None
+    old_code = old.code if old else "—"
+    if old is not None:
+        old.status = "free"
+
+    target.status = "docking"
+    truck.dock_id = target.id
+    truck.x, truck.z = L.truck_dock_position(target.x)
+    truck.status = "docking"
+    truck.eta_minute = 2.0
+    truck.loading_started = None
+
+    engine._event(db, site, minute, "ACTION_DOCK_REASSIGNED",
+                  f"{actor}: {truck.code} переставлен с {old_code} на {target.code}",
+                  "warn")
+    db.commit()
+
+    return {"ok": True, "dock": target.code, "from": old_code, "truck": truck.code}
+
+
+@router.post("/accept-inbound")
+def accept_inbound(payload: dict = Body(...), db: Session = Depends(get_db)) -> dict:
+    """Досрочно подтвердить приёмку: паллеты сразу уходят на пол склада."""
+    site, minute, abs_minute = _context(db, str(payload.get("site", "WH-01")))
+    code = str(payload.get("code", ""))
+    actor = str(payload.get("actor") or DEFAULT_ACTOR)
+    _deny_viewer(payload)
+
+    inbound = db.scalar(select(Inbound).where(
+        Inbound.site_id == site.id, Inbound.code == code))
+    if inbound is None:
+        raise HTTPException(status_code=404, detail="поступление не найдено")
+    if inbound.status == "done":
+        return {"ok": True, "already": True, "pallets": 0}
+
+    created = engine.complete_inbound(db, site, inbound, abs_minute, random.Random())
+    engine._event(db, site, minute, "ACTION_INBOUND_ACCEPTED",
+                  f"{actor}: приёмка {code} подтверждена вручную", "ok")
+    db.commit()
+
+    return {"ok": True, "pallets": created, "code": code}

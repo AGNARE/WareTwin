@@ -1,0 +1,754 @@
+"""Симулятор склада: единственный «физический» источник событий.
+
+Модель времени: тик = SIM_MINUTES_PER_TICK модельных минут.
+Сутки — 1440 минут, старт в 08:00.
+"""
+from __future__ import annotations
+
+import math
+import random
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..config import SIM_MINUTES_PER_TICK, SIM_START_MINUTE
+from ..models import (
+    Inbound,
+    KpiPoint,
+    Dock,
+    EventLog,
+    Forklift,
+    Inventory,
+    Pallet,
+    Shipment,
+    SimClock,
+    Site,
+    Sku,
+    Truck,
+)
+from . import layout as L
+
+CARRIERS = ["CargoVista", "Bluepeak", "Nordline", "WareTrack"]
+SUPPLIERS = ["Bishkek Foods", "Tian Shan Textile", "Ala-Too Electronics",
+             "Chuy Agro", "Naryn Metals"]
+
+PARTNERS = [
+    "Eastport Cold Chain",
+    "Riverside Hub",
+    "Westgate Robotics",
+    "Northgate Retail",
+    "Bishkek Distribution",
+]
+SKU_SEED = [
+    ("LED-PNL-60", "LED Panel 60×60", "electronics"),
+    ("BOX-M", "Cardboard Box (M)", "packaging"),
+    ("GLV-NTR", "Nitrile Gloves", "consumables"),
+    ("HLM-SFT", "Safety Helmet", "safety"),
+    ("CNT-PLS", "Plastic Container", "packaging"),
+    ("TPE-PCK", "Packing Tape", "consumables"),
+    ("FRZ-01", "Frozen Goods", "cold"),
+    ("STL-CL", "Steel Coil", "industrial"),
+]
+
+SITES_SEED = [
+    ("WH-01", "Riverside Hub", "distribution", "Bishkek", "12 Riverside Dr.", 2400),
+    ("WH-03", "Eastport Cold Chain", "cold_chain", "Bishkek", "East Port Terminal", 1800),
+    ("WH-05", "Westgate Robotics Hub", "robotics", "Bishkek", "300 Westgate Rd.", 2600),
+]
+
+
+# --------------------------------------------------------------------------
+# Инициализация мира
+# --------------------------------------------------------------------------
+def ensure_world(db: Session, seed: int = 7) -> None:
+    if db.scalar(select(func.count()).select_from(Site)):
+        return
+
+    rng = random.Random(seed)
+    db.add(SimClock(id=1, minute=float(SIM_START_MINUTE), day=1))
+    db.add_all([Sku(code=code, name=name, category=cat) for code, name, cat in SKU_SEED])
+    db.flush()
+
+    skus = list(db.scalars(select(Sku)))
+    slots = L.rack_slots()
+
+    for code, name, kind, city, address, capacity in SITES_SEED:
+        site = Site(code=code, name=name, kind=kind, city=city, address=address,
+                    capacity_pallets=capacity)
+        db.add(site)
+        db.flush()
+
+        for i in range(len(L.DOCK_XS)):
+            x, z = L.dock_position(i)
+            db.add(Dock(site_id=site.id, code=f"Bay {i + 1}", x=x, z=z, status="free"))
+
+        per_sku = max(capacity // max(len(skus), 1), 60)
+        # два SKU на площадку стартуют в дефиците — иначе страница «Товары» скучная
+        deficit = {rng.randrange(len(skus)) for _ in range(2)}
+        for index, sku in enumerate(skus):
+            reorder = int(per_sku * 0.35)
+            qty = (rng.randint(int(per_sku * 0.08), int(reorder * 0.85))
+                   if index in deficit else rng.randint(int(per_sku * 0.45), int(per_sku * 0.85)))
+            db.add(Inventory(site_id=site.id, sku_id=sku.id, qty=qty, reorder_level=reorder))
+
+        for f in range(2):
+            db.add(Forklift(
+                site_id=site.id,
+                code=f"FL-{f + 1:02d}",
+                x=-10.0 + f * 20.0,
+                z=22.0,
+                battery=float(rng.randint(45, 98)),
+            ))
+
+        # часть паллет стоит в дворе у доков — их видно «камере» и они дают класс pallet
+        yard = [(-18.0, 20.4), (-6.0, 20.4), (6.0, 20.4), (18.0, 20.4),
+                (-12.0, 22.0), (12.0, 22.0)]
+        for i in range(30):
+            sku = skus[i % len(skus)]
+            if i < len(yard):
+                x, z = yard[i]
+            else:
+                x, z = slots[(i * 7 + site.id * 3) % len(slots)]
+            db.add(Pallet(
+                code=f"PLT-{site.id}{i:03d}",
+                site_id=site.id,
+                sku_id=sku.id,
+                qty=rng.randint(20, 90),
+                location="floor",
+                x=x,
+                z=z,
+            ))
+
+    db.commit()
+
+    # Стартовый поток: несколько машин уже в пути, чтобы сцена не была пустой
+    rng2 = random.Random(seed + 1)
+    for site in db.scalars(select(Site)):
+        for _ in range(2):
+            _spawn_shipment(db, site, rng2)
+    db.commit()
+
+    # прогреваем историю: к старту демо есть доставки, события и осмысленный KPI
+    warm = random.Random(seed + 7)
+    for _ in range(45):
+        tick(db, warm, step=1.0)
+
+    # сутки истории KPI, чтобы аналитика сразу показывала графики
+    clock = db.get(SimClock, 1)
+    if clock is not None:
+        abs_now = (clock.day - 1) * 1440 + clock.minute
+        for site in db.scalars(select(Site)):
+            _backfill_kpi(db, site, abs_now, warm)
+    db.commit()
+
+
+# --------------------------------------------------------------------------
+# Тик
+# --------------------------------------------------------------------------
+def tick(db: Session, rng: random.Random | None = None,
+         step: float | None = None) -> list[str]:
+    rng = rng or random.Random()
+    step = SIM_MINUTES_PER_TICK if step is None else step
+
+    clock = db.get(SimClock, 1)
+    if clock is None:
+        ensure_world(db)
+        clock = db.get(SimClock, 1)
+    assert clock is not None
+
+    clock.minute += step
+    while clock.minute >= 1440:
+        clock.minute -= 1440
+        clock.day += 1
+
+    messages: list[str] = []
+    abs_now = (clock.day - 1) * 1440 + clock.minute
+    for site in db.scalars(select(Site)):
+        messages.extend(_tick_site(db, site, clock, abs_now, rng, step))
+
+    db.commit()
+    return messages
+
+
+def _tick_site(db: Session, site: Site, clock: SimClock, abs_now: float,
+               rng: random.Random, step: float) -> list[str]:
+    now = clock.minute
+    msgs: list[str] = []
+    sites_docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
+    trucks = list(db.scalars(select(Truck).where(Truck.site_id == site.id)))
+
+    for truck in trucks:
+        dock = db.get(Dock, truck.dock_id) if truck.dock_id else None
+
+        if truck.status == "en_route":
+            truck.eta_minute -= step
+            truck.x = max(-62.0, L.GATE_X - max(truck.eta_minute, 0.0) * 2.6)
+            truck.z = L.ROAD_Z
+            truck.heading = 0.0
+            if truck.eta_minute <= 0:
+                truck.status = "at_gate"
+                truck.x, truck.z = L.GATE_X, L.ROAD_Z - 3.0
+                msgs.append(_event(db, site, now, "TRUCK_ARRIVED",
+                                   f"{truck.code} ({truck.carrier}) на КПП", "info"))
+
+        elif truck.status == "at_gate":
+            free = next((d for d in sites_docks if d.status == "free"), None)
+            if free is not None:
+                free.status = "docking"
+                truck.dock_id = free.id
+                truck.status = "docking"
+                truck.eta_minute = 2.0
+                truck.x, truck.z = L.truck_dock_position(free.x)
+                msgs.append(_event(db, site, now, "DOCK_ASSIGNED",
+                                   f"{truck.code} → {free.code}", "info"))
+
+        elif truck.status == "docking":
+            truck.eta_minute -= step
+            if truck.eta_minute <= 0:
+                truck.status = "loading"
+                truck.loading_started = now
+                ship = db.scalar(select(Shipment).where(Shipment.truck_id == truck.id))
+                truck.eta_minute = truck.loading_minutes
+                if dock:
+                    dock.status = "loading"
+                if ship:
+                    _attach_pallets(db, site, truck, ship, 0.0)
+                    msgs.append(_event(db, site, now, "LOADING_STARTED",
+                                       f"{ship.code}: погрузка на {dock.code if dock else '—'}", "info"))
+
+        elif truck.status == "loading":
+            truck.eta_minute -= step
+            ship = db.scalar(select(Shipment).where(Shipment.truck_id == truck.id))
+            total = max(truck.loading_minutes, 0.1)
+            progress = min(1.0, max(0.0, 1.0 - truck.eta_minute / total))
+            if ship:
+                _attach_pallets(db, site, truck, ship, progress)
+            if truck.eta_minute <= 0:
+                truck.status = "departed"
+                truck.x, truck.z = (dock.x if dock else L.GATE_X), L.DOCK_Z + L.TRUCK_PARK_OFFSET_Z
+                if dock:
+                    dock.status = "free"
+                    truck.dock_id = None
+                if ship:
+                    ship.status = "in_transit"
+                    ship.loaded_minute = abs_now
+                    ship.promised_delivery = ship.promised_delivery or (now + 60)
+                    ship.planned_delivery = abs_now + rng.randint(18, 40)
+                msgs.append(_event(db, site, now, "TRUCK_DEPARTED",
+                                   f"{truck.code} выехал из {dock.code if dock else 'двора'}", "ok"))
+
+        elif truck.status == "departed":
+            truck.x -= 1.8 * step
+            truck.z = L.ROAD_Z
+            truck.heading = 180.0
+            if truck.x < -55:
+                for ship in db.scalars(select(Shipment).where(Shipment.truck_id == truck.id)):
+                    ship.truck_id = None
+                code = truck.code
+                db.delete(truck)
+                msgs.append(_event(db, site, now, "TRUCK_LEFT", f"{code} покинул площадку", "info"))
+
+    # Доставки
+    for ship in db.scalars(select(Shipment).where(
+            Shipment.site_id == site.id, Shipment.status == "in_transit")):
+        if ship.planned_delivery and abs_now >= ship.planned_delivery:
+            ship.status = "delivered"
+            ship.delivered_minute = abs_now
+            ship.on_time = 1 if abs_now <= (ship.promised_delivery or ship.planned_delivery) else 0
+            msgs.append(_event(
+                db, site, now, "SHIPMENT_DELIVERED",
+                f"{ship.code} доставлен {'в срок' if ship.on_time else 'с опозданием'}",
+                "ok" if ship.on_time else "warn"))
+
+    # страховка: отправка без машины не должна навсегда занимать слот очереди
+    for ship in list(db.scalars(select(Shipment).where(
+            Shipment.site_id == site.id, Shipment.status == "picked"))):
+        if abs_now - ship.created_minute > 240:
+            code = ship.code
+            db.delete(ship)
+            msgs.append(_event(db, site, now, "SHIPMENT_CANCELLED",
+                               f"{code} отменена: машина не назначена", "warn"))
+
+    # Новые отправки
+    active = db.scalar(select(func.count()).select_from(Shipment).where(
+        Shipment.site_id == site.id, Shipment.status != "delivered"))
+    if active is not None and active < 10 and rng.random() < min(1.0, 0.55 * step):
+        _spawn_shipment(db, site, rng)
+
+    _tick_forklifts(db, site, sites_docks, step)
+    if rng.random() < min(1.0, 0.30 * step):
+        _replenish_pallets(db, site, rng, now)
+
+    _tick_inbound(db, site, abs_now, rng, step)
+
+    # точка в историю KPI раз в 5 модельных минут
+    if int(abs_now) % 5 == 0:
+        _record_kpi(db, site, abs_now)
+
+    return msgs
+
+
+def _backfill_kpi(db: Session, site: Site, abs_now: float,
+                  rng: random.Random, points: int = 288) -> None:
+    """Правдоподобная история за сутки: без неё графики пустые."""
+    capacity = max(site.capacity_pallets, 1)
+    current_stock = sum(i.qty for i in db.scalars(
+        select(Inventory).where(Inventory.site_id == site.id))) or int(capacity * 0.6)
+    for k in range(points, 0, -1):
+        moment = abs_now - k * 5
+        if moment < 0:
+            continue
+        hour = (moment % 1440) / 60
+        day_wave = math.sin((hour / 24) * 2 * math.pi - 1.6)
+
+        on_time = 94.0 + day_wave * 3.5 + rng.uniform(-1.6, 1.6)
+        dwell = 26.0 - day_wave * 5.0 + rng.uniform(-2.5, 2.5)
+        # ближе к «сейчас» история подтягивается к реальному остатку
+        blend = min(1.0, (points - k) / 24)
+        base = capacity * (0.62 + day_wave * 0.08)
+        stock = base * (1 - blend) + current_stock * blend + rng.uniform(-30, 30)
+        db.add(KpiPoint(
+            site_id=site.id,
+            abs_minute=moment,
+            on_time_pct=round(min(100.0, max(70.0, on_time)), 1),
+            trucks_on_site=max(0, int(2.5 + day_wave * 2 + rng.uniform(-1, 2))),
+            docks_used=max(0, min(4, int(2 + day_wave * 1.5 + rng.uniform(-1, 1)))),
+            stock=int(max(0, min(capacity, stock))),
+            dwell_min=round(max(5.0, dwell), 1),
+            outbound=max(0, int(18 + day_wave * 8 + rng.uniform(-4, 4))),
+        ))
+
+
+def _spawn_inbound(db: Session, site: Site, abs_now: float,
+                   rng: random.Random) -> Inbound:
+    seq = (db.scalar(select(func.count()).select_from(Inbound)) or 0) + 1
+    inbound = Inbound(
+        code=f"#IN-{4200 + seq}",
+        site_id=site.id,
+        supplier=rng.choice(SUPPLIERS),
+        pallets=rng.randint(6, 14),
+        status="expected",
+        created_abs=abs_now,
+        eta_abs=abs_now + rng.randint(10, 40),
+    )
+    db.add(inbound)
+    return inbound
+
+
+def _tick_inbound(db: Session, site: Site, abs_now: float,
+                  rng: random.Random, step: float) -> None:
+    """Поступления: ожидание → разгрузка у свободного дока → размещение."""
+    rows = list(db.scalars(select(Inbound).where(
+        Inbound.site_id == site.id, Inbound.status != "done")))
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
+
+    for inbound in rows:
+        if inbound.status == "expected":
+            if abs_now >= inbound.eta_abs:
+                inbound.status = "arrived"
+                inbound.arrived_abs = abs_now
+                _event(db, site, abs_now % 1440, "INBOUND_ARRIVED",
+                       f"{inbound.code} ({inbound.supplier}) прибыл", "info")
+
+        elif inbound.status == "arrived":
+            free = next((d for d in docks if d.status == "free"), None)
+            if free is not None:
+                free.status = "docking"
+                inbound.dock_id = free.id
+                inbound.status = "unloading"
+                inbound.unloading_abs = abs_now
+                _event(db, site, abs_now % 1440, "INBOUND_UNLOADING",
+                       f"{inbound.code} разгружается на {free.code}", "info")
+
+        elif inbound.status == "unloading":
+            elapsed = abs_now - (inbound.unloading_abs or abs_now)
+            if elapsed >= max(3.0, inbound.pallets * 0.6):
+                complete_inbound(db, site, inbound, abs_now, rng)
+
+    active = len(rows)
+    if active < 2 and rng.random() < min(1.0, 0.12 * step):
+        _spawn_inbound(db, site, abs_now, rng)
+
+
+def complete_inbound(db: Session, site: Site, inbound: Inbound, abs_now: float,
+                     rng: random.Random) -> int:
+    """Завершает приёмку: освобождает док, создаёт паллеты, пишет событие."""
+    dock = db.get(Dock, inbound.dock_id) if inbound.dock_id else None
+    if dock is not None:
+        dock.status = "free"
+
+    skus = list(db.scalars(select(Sku)))
+    slots = L.rack_slots()
+    created = 0
+    for _ in range(min(inbound.pallets, 5)):
+        seq = (db.scalar(select(func.count()).select_from(Pallet)) or 0) + 1
+        sku = rng.choice(skus)
+        x, z = rng.choice(slots)
+        db.add(Pallet(code=f"PLT-{site.id}{seq:03d}", site_id=site.id,
+                      sku_id=sku.id, qty=rng.randint(20, 90),
+                      location="floor", x=x, z=z, created_abs=abs_now))
+        inv = db.scalar(select(Inventory).where(
+            Inventory.site_id == site.id, Inventory.sku_id == sku.id))
+        if inv is not None:
+            inv.qty = min(inv.qty + 15, int(site.capacity_pallets * 0.12))
+        created += 1
+
+    inbound.status = "done"
+    inbound.done_abs = abs_now
+    inbound.dock_id = None
+    _event(db, site, abs_now % 1440, "INBOUND_DONE",
+           f"{inbound.code}: размещено {inbound.pallets} паллет", "ok")
+    return created
+
+
+def _record_kpi(db: Session, site: Site, abs_now: float) -> None:
+    shipments = list(db.scalars(select(Shipment).where(Shipment.site_id == site.id)))
+    delivered = [s for s in shipments if s.status == "delivered" and s.on_time is not None][-40:]
+    on_time = (sum(s.on_time or 0 for s in delivered) / len(delivered) * 100) if delivered else 96.0
+
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
+    trucks = list(db.scalars(select(Truck).where(Truck.site_id == site.id)))
+    inventory = list(db.scalars(select(Inventory).where(Inventory.site_id == site.id)))
+    finished = list(db.scalars(select(Shipment).where(
+        Shipment.site_id == site.id,
+        Shipment.loaded_minute.is_not(None),
+    ).order_by(Shipment.id.desc()).limit(40)))
+    if finished:
+        dwell = sum((s.loaded_minute or 0) - s.created_minute for s in finished) / len(finished)
+    else:
+        previous = db.scalar(select(KpiPoint).where(KpiPoint.site_id == site.id)
+                             .order_by(KpiPoint.abs_minute.desc()))
+        dwell = previous.dwell_min if previous else 24.0
+
+    db.add(KpiPoint(
+        site_id=site.id,
+        abs_minute=abs_now,
+        on_time_pct=round(on_time, 1),
+        trucks_on_site=len([t for t in trucks if t.status in ("at_gate", "docking", "loading")]),
+        docks_used=len([d for d in docks if d.status != "free"]),
+        stock=sum(i.qty for i in inventory),
+        dwell_min=round(dwell, 1),
+        outbound=len([s for s in shipments if s.loaded_minute and s.loaded_minute >= abs_now - 1440]),
+    ))
+
+
+def _attach_pallets(db: Session, site: Site, truck: Truck, ship: Shipment,
+                    progress: float) -> None:
+    """Паллеты переезжают в грузовик по мере готовности погрузки."""
+    loaded = db.scalar(select(func.count()).select_from(Pallet).where(
+        Pallet.truck_id == truck.id, Pallet.location == "truck")) or 0
+    need = max(0, int(round(ship.pallets * progress)) - loaded)
+    if need <= 0:
+        return
+    free = list(db.scalars(select(Pallet).where(
+        Pallet.site_id == site.id, Pallet.location == "floor").limit(need)))
+    for pallet in free:
+        pallet.location = "truck"
+        pallet.truck_id = truck.id
+        pallet.x, pallet.z = truck.x, truck.z
+        inv = db.scalar(select(Inventory).where(
+            Inventory.site_id == site.id, Inventory.sku_id == pallet.sku_id))
+        if inv is not None:
+            inv.qty = max(0, inv.qty - pallet.qty // 10)
+
+    # все паллеты в машине — отправка переходит в статус «погружен»
+    total_loaded = db.scalar(select(func.count()).select_from(Pallet).where(
+        Pallet.truck_id == truck.id, Pallet.location == "truck")) or 0
+    if total_loaded >= ship.pallets and ship.status == "picked":
+        ship.status = "loaded"
+
+
+def _replenish_pallets(db: Session, site: Site, rng: random.Random,
+                       now: float, target: int = 28) -> None:
+    """Пополнение пола склада: приёмка новых паллет (put-away).
+
+    Держим запас в пределах вместимости площадки: иначе KPI «ёмкость»
+    уползает за 100 % и карточка площадки врёт.
+    """
+    floor_count = db.scalar(select(func.count()).select_from(Pallet).where(
+        Pallet.site_id == site.id, Pallet.location == "floor")) or 0
+    if floor_count >= target:
+        return
+
+    inventory = list(db.scalars(select(Inventory).where(Inventory.site_id == site.id)))
+    total_stock = sum(i.qty for i in inventory)
+    if total_stock >= site.capacity_pallets * 0.92:
+        return
+
+    slots = L.rack_slots()
+    skus = list(db.scalars(select(Sku)))
+    clock = db.get(SimClock, 1)
+    abs_minute = (clock.day - 1) * 1440 + now if clock else now
+    per_sku_cap = max(int(site.capacity_pallets * 0.98 / max(len(skus), 1)), 60)
+    added = 0
+    for _ in range(min(target - floor_count, 2)):
+        seq = (db.scalar(select(func.count()).select_from(Pallet)) or 0) + 1
+        sku = rng.choice(skus)
+        x, z = rng.choice(slots)
+        db.add(Pallet(
+            code=f"PLT-{site.id}{seq:03d}",
+            site_id=site.id,
+            sku_id=sku.id,
+            qty=rng.randint(20, 90),
+            location="floor",
+            x=x,
+            z=z,
+            created_abs=abs_minute,
+        ))
+        added += 1
+        inv = db.scalar(select(Inventory).where(
+            Inventory.site_id == site.id, Inventory.sku_id == sku.id))
+        if inv is not None:
+            inv.qty = min(inv.qty + 6, per_sku_cap)
+    if added:
+        _event(db, site, now, "PUTAWAY", f"Приёмка паллет: {added}", "info")
+
+
+def _spawn_shipment(db: Session, site: Site, rng: random.Random) -> Shipment:
+    clock = db.get(SimClock, 1)
+    # абсолютные минуты от начала симуляции: не ломаются при переходе через полночь
+    abs_now = ((clock.day - 1) * 1440 + clock.minute) if clock else 0.0
+    seq = (db.scalar(select(func.count()).select_from(Shipment)) or 0) + 1
+    code = f"#SHP-{78400 + seq}"
+
+    truck = Truck(
+        code=f"TRK-{2300 + seq}",
+        carrier=rng.choice(CARRIERS),
+        site_id=site.id,
+        status="en_route",
+        eta_minute=float(rng.randint(6, 18)),
+        x=-60.0,
+        z=L.ROAD_Z,
+    )
+    db.add(truck)
+    db.flush()
+
+    ship = Shipment(
+        code=code,
+        site_id=site.id,
+        truck_id=truck.id,
+        counterparty=rng.choice(PARTNERS),
+        status="picked",
+        pallets=rng.randint(2, 5),
+        created_minute=abs_now,
+        promised_delivery=abs_now + (rng.randint(140, 200) if rng.random() < 0.88
+                                     else rng.randint(45, 70)),
+        planned_delivery=0.0,
+    )
+    db.add(ship)
+    truck.loading_minutes = 4.0 + ship.pallets * 1.2
+    return ship
+
+
+def _tick_forklifts(db: Session, site: Site, docks: list[Dock], step: float) -> None:
+    docks_with_truck = {
+        t.dock_id: t for t in db.scalars(select(Truck).where(
+            Truck.site_id == site.id, Truck.status.in_(("docking", "loading"))))
+        if t.dock_id
+    }
+    forklifts = list(db.scalars(select(Forklift).where(Forklift.site_id == site.id)))
+
+    for i, fl in enumerate(forklifts):
+        if fl.battery <= 15:
+            fl.status = "charging"
+            fl.target_x, fl.target_z = 26.0, 8.0
+            fl.battery = min(100.0, fl.battery + 0.15 * step)
+        else:
+            busy = [d for d in docks if d.id in docks_with_truck]
+            if busy:
+                dock = busy[i % len(busy)]
+                fl.status = "loading"
+                fl.target_x, fl.target_z = dock.x, dock.z + 2.0
+                fl.battery -= 0.05 * step
+            else:
+                fl.status = "idle"
+                fl.target_x = -14.0 + i * 22.0
+                fl.target_z = 23.0
+
+        dx, dz = fl.target_x - fl.x, fl.target_z - fl.z
+        dist = (dx * dx + dz * dz) ** 0.5
+        speed = 0.9 * step
+        if dist > 0.05:
+            fl.x += dx / dist * min(speed, dist)
+            fl.z += dz / dist * min(speed, dist)
+            fl.heading = (dx / dist) * 90.0
+
+
+def _event(db: Session, site: Site, minute: float, type_: str,
+           message: str, severity: str) -> str:
+    clock = db.get(SimClock, 1)
+    abs_minute = ((clock.day - 1) * 1440 + minute) if clock else minute
+    db.add(EventLog(site_id=site.id, minute=minute, abs_minute=abs_minute,
+                    type=type_, message=message, severity=severity))
+    return message
+
+
+# --------------------------------------------------------------------------
+# Снимок состояния для API и 3D-сцены
+# --------------------------------------------------------------------------
+def _hhmm(minute: float) -> str:
+    total = int(round(minute)) % 1440
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def snapshot(db: Session, site_code: str | None = None) -> dict:
+    clock = db.get(SimClock, 1) or SimClock(id=1, minute=0.0, day=1)
+
+    # если площадку запросили явно — не подменяем её первой попавшейся
+    if site_code:
+        site = db.scalar(select(Site).where(Site.code == site_code))
+        if site is None:
+            return {"error": "site not found", "site_code": site_code}
+    else:
+        site = db.scalar(select(Site).order_by(Site.id))
+
+    if site is None:
+        return {"error": "no sites"}
+
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id).order_by(Dock.id)))
+    trucks = list(db.scalars(select(Truck).where(Truck.site_id == site.id)))
+    forklifts = list(db.scalars(select(Forklift).where(Forklift.site_id == site.id)))
+    pallets = list(db.scalars(select(Pallet).where(
+        Pallet.site_id == site.id, Pallet.location == "floor").limit(80)))
+    inventory = list(db.scalars(select(Inventory).where(Inventory.site_id == site.id)))
+    skus = {s.id: s for s in db.scalars(select(Sku))}
+
+    shipments = list(db.scalars(
+        select(Shipment).where(Shipment.site_id == site.id).order_by(Shipment.id.desc()).limit(8)))
+
+    # On-time считаем по последним 40 доставкам, иначе выборка из 8 штук врёт
+    delivered = list(db.scalars(select(Shipment.on_time).where(
+        Shipment.site_id == site.id,
+        Shipment.status == "delivered",
+        Shipment.on_time.is_not(None),
+    ).order_by(Shipment.id.desc()).limit(40)))
+    on_time = (sum(delivered) / len(delivered) * 100) if delivered else 96.0
+
+    dock_by_id = {d.id: d for d in docks}
+    trucks_on_site = [t for t in trucks if t.status in ("at_gate", "docking", "loading")]
+    stock = sum(i.qty for i in inventory)
+
+    day_start = (clock.day - 1) * 1440
+    loaded_today = db.scalar(select(func.count()).select_from(EventLog).where(
+        EventLog.site_id == site.id,
+        EventLog.type == "LOADING_STARTED",
+        EventLog.abs_minute >= day_start,
+    )) or 0
+
+    cv_events_today = db.scalar(select(func.count()).select_from(EventLog).where(
+        EventLog.site_id == site.id,
+        EventLog.type.like("CV_%"),
+        EventLog.abs_minute >= day_start,
+    )) or 0
+
+    putaways_today = db.scalar(select(func.count()).select_from(Pallet).where(
+        Pallet.site_id == site.id,
+        Pallet.created_abs >= day_start,
+        Pallet.created_abs > 0,
+    )) or 0
+
+    events = list(db.scalars(select(EventLog).where(EventLog.site_id == site.id)
+                             .order_by(EventLog.id.desc()).limit(12)))
+
+    avg_dwell = 0.0
+    finished = [s for s in shipments if s.loaded_minute is not None]
+    if finished:
+        avg_dwell = sum((s.loaded_minute or 0) - s.created_minute
+                        for s in finished) / len(finished)
+
+    return {
+        "site": {
+            "code": site.code,
+            "name": site.name,
+            "kind": site.kind,
+            "city": site.city,
+            "address": site.address,
+            "capacity": site.capacity_pallets,
+        },
+        "clock": {
+            "minute": round(clock.minute, 2),
+            "day": clock.day,
+            "time": _hhmm(clock.minute),
+        },
+        "kpi": {
+            "on_time_pct": round(on_time, 1),
+            "trucks_on_site": len(trucks_on_site),
+            "trucks_total": len(trucks),
+            "docks_used": sum(1 for d in docks if d.status != "free"),
+            "docks_total": len(docks),
+            "stock_on_hand": stock,
+            "capacity_pct": round(stock / max(site.capacity_pallets, 1) * 100, 1),
+            "outbound_today": loaded_today,
+            "putaways_today": putaways_today,
+            "cv_events_today": cv_events_today,
+            "avg_dwell_min": round(avg_dwell, 1),
+        },
+        "docks": [
+            {
+                "code": d.code,
+                "x": d.x,
+                "z": d.z,
+                "status": d.status,
+                "truck": next((t.code for t in trucks if t.dock_id == d.id), None),
+            }
+            for d in docks
+        ],
+        "trucks": [
+            {
+                "code": t.code,
+                "carrier": t.carrier,
+                "status": t.status,
+                "x": round(t.x, 2),
+                "z": round(t.z, 2),
+                "heading": round(t.heading, 1),
+                "dock": dock_by_id[t.dock_id].code if t.dock_id in dock_by_id else None,
+            }
+            for t in trucks
+        ],
+        "forklifts": [
+            {
+                "code": f.code,
+                "status": f.status,
+                "x": round(f.x, 2),
+                "z": round(f.z, 2),
+                "heading": round(f.heading, 1),
+                "battery": round(f.battery, 1),
+            }
+            for f in forklifts
+        ],
+        "pallets": [
+            {"code": p.code, "x": round(p.x, 2), "z": round(p.z, 2),
+             "sku": skus[p.sku_id].code if p.sku_id in skus else ""}
+            for p in pallets
+        ],
+        "inventory": [
+            {
+                "code": skus[i.sku_id].code if i.sku_id in skus else "",
+                "name": skus[i.sku_id].name if i.sku_id in skus else "",
+                "qty": i.qty,
+                "status": "Low stock" if i.qty <= i.reorder_level else "In stock",
+            }
+            for i in inventory
+        ],
+        "shipments": [
+            {
+                "code": s.code,
+                "status": s.status,
+                "counterparty": s.counterparty,
+                "pallets": s.pallets,
+                "promised": _hhmm(s.promised_delivery) if s.promised_delivery else None,
+                "planned": _hhmm(s.planned_delivery) if s.planned_delivery else None,
+                "on_time": s.on_time,
+                "created": _hhmm(s.created_minute),
+            }
+            for s in shipments
+        ],
+        "events": [
+            {"time": _hhmm(e.minute), "type": e.type, "message": e.message,
+             "severity": e.severity}
+            for e in events
+        ],
+        "layout": L.layout_payload(),
+        "server_time": datetime.now().isoformat(timespec="seconds"),
+    }
