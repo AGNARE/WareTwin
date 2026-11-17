@@ -111,6 +111,18 @@ def ensure_world(db: Session, seed: int = 7) -> None:
 
     rng = random.Random(seed)
     db.add(SimClock(id=1, minute=float(SIM_START_MINUTE), day=1))
+
+    # Учётные записи демо-стенда. Пароли — демонстрационные, меняются в админке.
+    from ..auth import hash_password
+    from ..models import User
+
+    for username, full_name, role, password in (
+        ("admin", "Администратор стенда", "admin", "Admin123!"),
+        ("dispatcher", "Диспетчер смены", "dispatcher", "Dispatch123!"),
+        ("viewer", "Наблюдатель", "viewer", "View123!"),
+    ):
+        db.add(User(username=username, full_name=full_name, role=role,
+                    password_hash=hash_password(password), active=True))
     db.add_all([Sku(code=code, name=name, category=cat) for code, name, cat in SKU_SEED])
     db.flush()
 

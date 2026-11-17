@@ -11,11 +11,13 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..auth import require_roles
 from ..db import get_db
 from ..models import Dock, Inbound, SimClock, Site, Truck
 from ..sim import engine, layout as L
 
-router = APIRouter(prefix="/api/actions", tags=["actions"])
+router = APIRouter(prefix="/api/actions", tags=["actions"],
+                   dependencies=[Depends(require_roles("dispatcher", "admin"))])
 DEFAULT_ACTOR = "OPS"
 
 

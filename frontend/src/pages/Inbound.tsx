@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { API_BASE, downloadCsv } from '../api'
+import { apiFetch } from '../auth'
 
 type Inbound = {
   code: string
@@ -37,9 +38,8 @@ export function InboundPage({ site, role }: { site: string; role: string }) {
   const accept = async (code: string) => {
     setBusy(code)
     try {
-      const response = await fetch(`${API_BASE}/api/actions/accept-inbound`, {
+      const response = await apiFetch('/api/actions/accept-inbound', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ site, code, actor: role === 'viewer' ? 'Наблюдатель' : 'Диспетчер' }),
       })
       const payload = (await response.json()) as { pallets?: number; detail?: string }

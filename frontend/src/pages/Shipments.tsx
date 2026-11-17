@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { API_BASE, downloadCsv } from '../api'
+import { apiFetch } from '../auth'
 
 type Shipment = {
   code: string
@@ -150,13 +151,11 @@ export function Shipments({ site, role, focus }: {
   const reassign = async (truck: string) => {
     setBusy(truck)
     try {
-      const response = await fetch(`${API_BASE}/api/actions/reassign-dock`, {
+      const response = await apiFetch('/api/actions/reassign-dock', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           site,
           truck,
-          role,
           actor: role === 'viewer' ? 'Наблюдатель' : 'Диспетчер',
         }),
       })

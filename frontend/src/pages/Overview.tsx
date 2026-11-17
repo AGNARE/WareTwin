@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { API_BASE, type TwinState } from '../api'
+import { apiFetch } from '../auth'
 import { Scene } from '../scene/Scene'
 import { KpiColumn, Legend, ShipmentCard, SidePanel, TopBar } from '../ui/Panels'
 import { QueuePanel } from '../ui/Queue'
@@ -11,7 +12,7 @@ function DemoBar({ site }: { site: string }) {
   const [busy, setBusy] = useState('')
 
   const load = useCallback(() => {
-    fetch(`${API_BASE}/api/demo/state`)
+    apiFetch('/api/demo/state')
       .then((r) => r.json() as Promise<DemoState>)
       .then(setDemo)
       .catch(() => undefined)
@@ -67,12 +68,13 @@ function DemoBar({ site }: { site: string }) {
   )
 }
 
-export function Overview({ states, active, onSelect, connected, state }: {
+export function Overview({ states, active, onSelect, connected, state, role }: {
   states: Record<string, TwinState>
   active: string
   onSelect: (code: string) => void
   connected: boolean
   state: TwinState
+  role: string
 }) {
   const [cvReady, setCvReady] = useState<boolean | null>(null)
 
@@ -94,10 +96,10 @@ export function Overview({ states, active, onSelect, connected, state }: {
         connected={connected}
         clock={state.clock.time}
       />
-      <DemoBar site={state.site.code} />
+      {role === 'admin' ? <DemoBar site={state.site.code} /> : null}
       <KpiColumn state={state} />
       <SidePanel state={state} cvReady={cvReady} />
-      <QueuePanel site={state.site.code} queue={state.queue} />
+      <QueuePanel site={state.site.code} queue={state.queue} canAct={role !== 'viewer'} />
       <ShipmentCard state={state} />
       <Legend />
     </div>

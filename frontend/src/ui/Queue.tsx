@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { API_BASE, type QueueItem } from '../api'
+import { apiFetch } from '../auth'
 
 type DockOption = {
   code: string
@@ -20,7 +21,11 @@ const GROUPS = [
 const CARGO_RU: Record<string, string> = { dry: 'обычный', cold: 'холодовой' }
 const KIND_RU: Record<string, string> = { general: 'универсальный', cold: 'холодовой' }
 
-export function QueuePanel({ site, queue }: { site: string; queue: QueueItem[] }) {
+export function QueuePanel({ site, queue, canAct = true }: {
+  site: string
+  queue: QueueItem[]
+  canAct?: boolean
+}) {
   const [selected, setSelected] = useState<QueueItem | null>(null)
 
   // прямая ссылка для показа: /?dock=TRK-950#overview открывает карточку машины
@@ -70,6 +75,7 @@ export function QueuePanel({ site, queue }: { site: string; queue: QueueItem[] }
         <DockPicker
           site={site}
           truck={selected}
+          canAct={canAct}
           onClose={() => setSelected(null)}
         />
       ) : null}
@@ -77,9 +83,10 @@ export function QueuePanel({ site, queue }: { site: string; queue: QueueItem[] }
   )
 }
 
-function DockPicker({ site, truck, onClose }: {
+function DockPicker({ site, truck, canAct, onClose }: {
   site: string
   truck: QueueItem
+  canAct: boolean
   onClose: () => void
 }) {
   const [options, setOptions] = useState<DockOption[]>([])
@@ -120,15 +127,13 @@ function DockPicker({ site, truck, onClose }: {
   }, [onClose])
 
   const assign = async () => {
-    if (!choice) return
+    if (!choice || !canAct) return
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(`${API_BASE}/api/actions/assign-dock`, {
+      const response = await apiFetch('/api/actions/assign-dock', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ site, truck: truck.code, dock: choice,
-          role: 'dispatcher', actor: 'Диспетчер' }),
+        body: JSON.stringify({ site, truck: truck.code, dock: choice, actor: 'Диспетчер' }),
       })
       const data = (await response.json()) as { detail?: string; dock?: string }
       if (!response.ok) {
@@ -215,10 +220,11 @@ function DockPicker({ site, truck, onClose }: {
           <button
             type="button"
             className="btn"
-            disabled={!choice || busy}
+            disabled={!choice || busy || !canAct}
+            title={canAct ? '' : 'роль «Наблюдатель» не может назначать доки'}
             onClick={assign}
           >
-            {busy ? 'Назначаем…' : `Назначить ${choice || 'док'}`}
+            {canAct ? (busy ? 'Назначаем…' : `Назначить ${choice || 'док'}`) : 'Только просмотр'}
           </button>
         </div>
       </aside>

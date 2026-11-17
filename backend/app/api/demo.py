@@ -10,10 +10,12 @@ from dataclasses import dataclass
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from ..auth import require_roles
 from ..db import get_db
 from ..sim import engine
 
-router = APIRouter(prefix="/api/demo", tags=["demo"])
+router = APIRouter(prefix="/api/demo", tags=["demo"],
+                   dependencies=[Depends(require_roles("admin"))])
 
 
 @dataclass

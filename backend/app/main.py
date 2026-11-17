@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from .api.actions import router as actions_router
 from .api.alerts import router as alerts_router
+from .api.auth import router as auth_router
 from .api.cv import router as cv_router
 from .api.export import router as export_router
 from .api.dataset import router as dataset_router
@@ -145,6 +146,7 @@ app.include_router(alerts_router)
 app.include_router(actions_router)
 app.include_router(export_router)
 app.include_router(demo_router)
+app.include_router(auth_router)
 
 
 @app.get("/")

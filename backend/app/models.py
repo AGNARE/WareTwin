@@ -13,6 +13,20 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    """Пользователь платформы. Роль определяет доступ к действиям."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(80), default="")
+    password_hash: Mapped[str] = mapped_column(String(200), default="")
+    role: Mapped[str] = mapped_column(String(16), default="dispatcher")  # admin | dispatcher | viewer
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_abs: Mapped[float] = mapped_column(Float, default=0.0)
+
+
 class SimClock(Base):
     """Модельные часы: минута от начала суток и номер суток."""
 

@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { API_BASE, type TwinState } from './api'
+import { getUser, logout, type User } from './auth'
 import { CaptureApp } from './capture/CaptureApp'
 import { Alerts } from './pages/Alerts'
 import { Analytics } from './pages/Analytics'
 import { Events } from './pages/Events'
 import { InboundPage } from './pages/Inbound'
 import { Inventory } from './pages/Inventory'
+import { Landing } from './pages/Landing'
+import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
 import { Shipments } from './pages/Shipments'
 import { Sites } from './pages/Sites'
+import { Users } from './pages/Users'
 import { useTwin } from './useTwin'
 
 type PageId = 'overview' | 'alerts' | 'sites' | 'shipments' | 'inbound' | 'inventory'
-  | 'analytics' | 'events' | 'cameras'
+  | 'analytics' | 'events' | 'users' | 'cameras'
 
-const NAV: { id: PageId; label: string; hint: string; icon: string }[] = [
+const NAV: { id: PageId; label: string; hint: string; icon: string; adminOnly?: boolean }[] = [
   { id: 'overview', label: 'Обзор', hint: 'что происходит сейчас', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
   { id: 'alerts', label: 'Оповещения', hint: 'что требует внимания', icon: 'M12 3a6 6 0 00-6 6v4l-2 3h16l-2-3V9a6 6 0 00-6-6zM10 19a2 2 0 004 0' },
   { id: 'sites', label: 'Площадки', hint: 'сравнение складов', icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6' },
@@ -24,6 +28,7 @@ const NAV: { id: PageId; label: string; hint: string; icon: string }[] = [
   { id: 'analytics', label: 'Аналитика', hint: 'динамика KPI', icon: 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6' },
   { id: 'events', label: 'Журнал', hint: 'разбор инцидентов', icon: 'M4 5h16M4 12h16M4 19h10' },
   { id: 'cameras', label: 'Камеры', hint: 'машинное зрение', icon: 'M23 7l-7 5 7 5V7zM14 5H3v14h11z' },
+  { id: 'users', label: 'Пользователи', hint: 'доступ и роли', icon: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75', adminOnly: true },
 ]
 
 type SearchResult = {
@@ -103,38 +108,17 @@ function SearchBox({ onOpen, site }: {
   )
 }
 
-export default function App() {
-  const capture = useMemo(
-    () => new URLSearchParams(window.location.search).has('capture'), [])
+function Workspace({ user }: { user: User }) {
   const [page, setPage] = useState<PageId>(readPage)
-  // по умолчанию открываем демонстрационную площадку
   const [active, setActive] = useState('SL-01')
-  const [role, setRole] = useState<string>(
-    () => window.localStorage.getItem('waretwin-role') ?? 'dispatcher')
   const [focus, setFocus] = useState<{ page: PageId; query: string; nonce: number } | null>(null)
   const { states, connected } = useTwin()
-  const [alertsCount, setAlertsCount] = useState(0)
-
-  useEffect(() => {
-    let alive = true
-    const load = () => {
-      fetch(`${API_BASE}/api/alerts?site=${active}`)
-        .then((r) => r.json() as Promise<{ counts?: { warn?: number } }>)
-        .then((data) => { if (alive) setAlertsCount(data.counts?.warn ?? 0) })
-        .catch(() => undefined)
-    }
-    load()
-    const timer = window.setInterval(load, 5000)
-    return () => { alive = false; window.clearInterval(timer) }
-  }, [active])
 
   useEffect(() => {
     const onHash = () => setPage(readPage())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-
-  if (capture) return <CaptureApp />
 
   const codes = Object.keys(states)
   const state: TwinState | undefined = states[active] ?? (codes.length ? states[codes[0]] : undefined)
@@ -144,10 +128,13 @@ export default function App() {
       window.open('/?capture=1&fixed=1', '_blank')
       return
     }
+    if (id === 'users' && user.role !== 'admin') return
     window.location.hash = id
     setPage(id)
     if (query) setFocus({ page: id, query, nonce: Date.now() })
   }
+
+  const items = NAV.filter((item) => !item.adminOnly || user.role === 'admin')
 
   return (
     <div className="shell">
@@ -171,24 +158,10 @@ export default function App() {
           </select>
         </div>
 
-        <div className="nav-site">
-          <label>Роль</label>
-          <select
-            value={role}
-            onChange={(e) => {
-              setRole(e.target.value)
-              window.localStorage.setItem('waretwin-role', e.target.value)
-            }}
-          >
-            <option value="dispatcher">Диспетчер — может менять</option>
-            <option value="viewer">Наблюдатель — только смотреть</option>
-          </select>
-        </div>
-
         <SearchBox onOpen={go} site={active} />
 
         <nav className="nav-items">
-          {NAV.map((item) => (
+          {items.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -200,12 +173,20 @@ export default function App() {
                 <b>{item.label}</b>
                 <i>{item.hint}</i>
               </span>
-              {item.id === 'alerts' && alertsCount > 0 ? (
-                <em className="nav-badge">{alertsCount}</em>
-              ) : null}
             </button>
           ))}
         </nav>
+
+        <div className="nav-user">
+          <div className="nav-user-avatar">{user.full_name ? user.full_name[0] : user.username[0]}</div>
+          <div className="nav-user-meta">
+            <b>{user.full_name || user.username}</b>
+            <span>{user.role_title}</span>
+          </div>
+          <button type="button" className="nav-logout" onClick={logout} title="Выйти">
+            ⏻
+          </button>
+        </div>
 
         <div className="nav-foot">
           <span className={`dot ${connected ? '' : 'off'}`} />
@@ -224,13 +205,15 @@ export default function App() {
             onSelect={setActive}
             connected={connected}
             state={state}
+            role={user.role}
           />
         ) : null}
         {page === 'sites' ? <Sites onOpen={(code) => { setActive(code); go('overview') }} /> : null}
         {state && page === 'shipments' ? (
-          <Shipments site={state.site.code} role={role} focus={focus?.page === 'shipments' ? focus.query : undefined} />
+          <Shipments site={state.site.code} role={user.role}
+            focus={focus?.page === 'shipments' ? focus.query : undefined} />
         ) : null}
-        {state && page === 'inbound' ? <InboundPage site={state.site.code} role={role} /> : null}
+        {state && page === 'inbound' ? <InboundPage site={state.site.code} role={user.role} /> : null}
         {state && page === 'inventory' ? (
           <Inventory site={state.site.code} focus={focus?.page === 'inventory' ? focus.query : undefined} />
         ) : null}
@@ -241,7 +224,27 @@ export default function App() {
         {state && page === 'events' ? (
           <Events site={state.site.code} focus={focus?.page === 'events' ? focus.query : undefined} />
         ) : null}
+        {page === 'users' && user.role === 'admin' ? <Users /> : null}
       </main>
     </div>
   )
+}
+
+export default function App() {
+  const capture = useMemo(
+    () => new URLSearchParams(window.location.search).has('capture'), [])
+
+  if (capture) return <CaptureApp />
+
+  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (path === '/login') return <Login />
+  if (path !== '/app') return <Landing />
+
+  const user = getUser()
+  if (!user) {
+    window.location.replace('/login')
+    return null
+  }
+
+  return <Workspace user={user} />
 }
