@@ -73,15 +73,15 @@ export function Warehouse({ layout, docks }: { layout: Layout; docks: Dock[] }) 
       {/* стены без крыши: интерьер видно сверху, как в цифровом двойнике */}
       <mesh position={v(cx, h / 2, z0 + t / 2)} castShadow receiveShadow>
         <boxGeometry args={[w, h, t]} />
-        <meshStandardMaterial color="#f8fafc" />
+        <meshStandardMaterial color="#e3e6ea" />
       </mesh>
       <mesh position={v(x0 + t / 2, h / 2, cz)} castShadow receiveShadow>
         <boxGeometry args={[t, h, d]} />
-        <meshStandardMaterial color="#f1f5f9" />
+        <meshStandardMaterial color="#d9dde3" />
       </mesh>
       <mesh position={v(x1 - t / 2, h / 2, cz)} castShadow receiveShadow>
         <boxGeometry args={[t, h, d]} />
-        <meshStandardMaterial color="#f1f5f9" />
+        <meshStandardMaterial color="#d9dde3" />
       </mesh>
 
       {/* фасад: низкая стена с воротами — видно, что происходит внутри */}
@@ -177,7 +177,7 @@ export function Racks({ layout }: { layout: Layout }) {
       {items.map((it, i) => (
         <mesh key={i} position={v(it.x, it.y, it.z)} castShadow>
           <boxGeometry args={[it.len, 0.16, 1.5]} />
-          <meshStandardMaterial color="#9fb0c6" />
+          <meshStandardMaterial color="#e8702a" />
         </mesh>
       ))}
       {Array.from({ length: rows }, (_, r) => {
@@ -187,7 +187,7 @@ export function Racks({ layout }: { layout: Layout }) {
           [-0.7, 0.7].map((side) => (
             <mesh key={`${r}-${px}-${side}`} position={v(px, height / 2, z + side)} castShadow>
               <boxGeometry args={[0.2, height, 0.2]} />
-              <meshStandardMaterial color="#8496ad" />
+              <meshStandardMaterial color="#b7c0c9" />
             </mesh>
           )),
         )

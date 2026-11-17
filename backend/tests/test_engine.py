@@ -20,7 +20,7 @@ def fresh_db():
 def test_world_is_seeded():
     db = fresh_db()
     assert db.scalar(select(func.count()).select_from(Site)) == 3
-    assert db.scalar(select(func.count()).select_from(Dock)) == 12
+    assert db.scalar(select(func.count()).select_from(Dock)) == 18  # по 6 ворот на площадку
     assert db.scalar(select(func.count()).select_from(Sku)) == 8
     db.close()
 

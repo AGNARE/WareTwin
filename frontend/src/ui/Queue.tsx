@@ -8,7 +8,14 @@ type DockOption = {
   status: string
   available: boolean
   reason: string
+  group: 'free_suitable' | 'busy_suitable' | 'unsuitable'
 }
+
+const GROUPS = [
+  { id: 'free_suitable', title: 'Подходят и свободны', tone: 'ok' },
+  { id: 'busy_suitable', title: 'Подходят, но заняты', tone: 'busy' },
+  { id: 'unsuitable', title: 'Не подходят', tone: 'no' },
+] as const
 
 const CARGO_RU: Record<string, string> = { dry: 'обычный', cold: 'холодовой' }
 const KIND_RU: Record<string, string> = { general: 'универсальный', cold: 'холодовой' }
@@ -80,15 +87,17 @@ function DockPicker({ site, truck, onClose }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
+  const [policy, setPolicy] = useState<boolean | null>(null)
 
   useEffect(() => {
     let alive = true
     const load = () => {
       fetch(`${API_BASE}/api/actions/dock-options?site=${site}&truck=${truck.code}`)
-        .then((r) => r.json() as Promise<{ docks: DockOption[] }>)
+        .then((r) => r.json() as Promise<{ docks: DockOption[]; policy?: { cold_accepts_dry: boolean } }>)
         .then((data) => {
           if (!alive) return
           setOptions(data.docks)
+          setPolicy(data.policy?.cold_accepts_dry ?? null)
           setChoice((prev) => {
             if (prev && data.docks.some((d) => d.code === prev && d.available)) return prev
             const first = data.docks.find((d) => d.available)
@@ -159,27 +168,42 @@ function DockPicker({ site, truck, onClose }: {
         </section>
 
         <section className="drawer-block">
-          <h3>Доступные доки</h3>
-          <div className="dock-options">
-            {options.map((dock) => (
-              <label
-                key={dock.code}
-                className={`dock-option ${dock.available ? 'ok' : 'blocked'} ${choice === dock.code ? 'chosen' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="dock"
-                  disabled={!dock.available}
-                  checked={choice === dock.code}
-                  onChange={() => setChoice(dock.code)}
-                />
-                <span className="dock-name">{dock.code}</span>
-                <span className="dock-kind">{KIND_RU[dock.kind] ?? dock.kind}</span>
-                <span className="dock-reason">
-                  {dock.available ? 'свободен' : dock.reason}
-                </span>
-              </label>
-            ))}
+          <h3>Доки площадки</h3>
+          {GROUPS.map((group) => {
+            const list = options.filter((dock) => dock.group === group.id)
+            if (list.length === 0) return null
+            return (
+              <div key={group.id} className="dock-group">
+                <div className={`dock-group-title ${group.tone}`}>
+                  {group.title} · {list.length}
+                </div>
+                {list.map((dock) => (
+                  <label
+                    key={dock.code}
+                    className={`dock-option ${dock.available ? 'ok' : 'blocked'} ${choice === dock.code ? 'chosen' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="dock"
+                      disabled={!dock.available}
+                      checked={choice === dock.code}
+                      onChange={() => setChoice(dock.code)}
+                    />
+                    <span className="dock-name">{dock.code}</span>
+                    <span className="dock-kind">{KIND_RU[dock.kind] ?? dock.kind}</span>
+                    <span className="dock-reason">
+                      {dock.group === 'free_suitable' ? 'свободен — можно назначить'
+                        : dock.group === 'busy_suitable' ? dock.reason || 'занят'
+                          : dock.reason}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )
+          })}
+          <div className="policy-note">
+            Правило площадки: {policy ? 'холодовой док принимает обычный груз' : 'холодовой док — только для холодового груза'}.
+            Холодовой груз всегда требует холодового дока.
           </div>
         </section>
 

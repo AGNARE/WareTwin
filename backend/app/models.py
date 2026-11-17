@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -33,6 +33,9 @@ class Site(Base):
     city: Mapped[str] = mapped_column(String(80), default="")
     address: Mapped[str] = mapped_column(String(160), default="")
     capacity_pallets: Mapped[int] = mapped_column(Integer, default=2400)
+    # Правило площадки: может ли холодовой док принимать обычный груз.
+    # Это настройка, а не универсальное утверждение о логистике.
+    cold_accepts_dry: Mapped[bool] = mapped_column(Boolean, default=True)
 
     docks: Mapped[list["Dock"]] = relationship(back_populates="site", cascade="all, delete-orphan")
     inventory: Mapped[list["Inventory"]] = relationship(back_populates="site", cascade="all, delete-orphan")

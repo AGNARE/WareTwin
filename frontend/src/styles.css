@@ -634,3 +634,25 @@ table.docks td.right { text-align: right; }
   background: rgba(219, 234, 254, .9); padding: 3px 8px; border-radius: 6px;
   border: 1px dashed #93c5fd; white-space: nowrap; pointer-events: none;
 }
+/* очередь: ограниченная высота и внутренняя прокрутка */
+.queue-card {
+  max-height: min(44vh, 380px);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.queue-card .card-head { flex: 0 0 auto; }
+.queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 2px; }
+.queue-list::-webkit-scrollbar { width: 6px; }
+.queue-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+.queue-more { font-size: 10.5px; color: var(--muted); padding: 4px 2px 0; }
+
+/* группы доков в карточке машины */
+.dock-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.dock-group-title {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em;
+  color: #94a3b8; margin-bottom: 2px;
+}
+.dock-group-title.ok { color: #15803d; }
+.dock-group-title.busy { color: #b45309; }
+.dock-group-title.no { color: #b91c1c; }
+.policy-note { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+.kpi-none { color: #94a3b8; font-size: 11px; }

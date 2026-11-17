@@ -89,13 +89,17 @@ MANUAL_SITES = {DEMO_SITE_CODE}
 WAIT_LIMIT_MIN = 20
 DEMO_WAIT_LIMIT_MIN = 5
 
-# Типы доков демо-площадки: 3 холодовых нет, есть два универсальных и один холодовой
-DEMO_DOCKS = [
-    ("Док 1", "general"),
-    ("Док 2", "general"),
-    ("Док 3", "cold"),
-    ("Док 4", "general"),
-]
+# Доки по площадкам: у каждой есть холодовой, иначе холодовой груз некуда ставить
+SITE_DOCKS = {
+    # шесть ворот по фасаду; два из них с холодовым режимом
+    DEMO_SITE_CODE: [("Док 1", "general"), ("Док 2", "general"),
+                     ("Док 3", "cold"), ("Док 4", "general"),
+                     ("Док 5", "cold"), ("Док 6", "general")],
+    "WH-03": [("Bay 1", "cold"), ("Bay 2", "cold"), ("Bay 3", "general"),
+              ("Bay 4", "general"), ("Bay 5", "general"), ("Bay 6", "general")],
+    "WH-05": [("Bay 1", "general"), ("Bay 2", "cold"), ("Bay 3", "general"),
+              ("Bay 4", "general"), ("Bay 5", "general"), ("Bay 6", "cold")],
+}
 
 
 # --------------------------------------------------------------------------
@@ -114,17 +118,19 @@ def ensure_world(db: Session, seed: int = 7) -> None:
     slots = L.rack_slots()
 
     for code, name, kind, city, address, capacity in SITES_SEED:
+        # Правило площадки: на демо-площадке холодовой док закреплён за холодом,
+        # на остальных — может принимать и обычный груз. Это настройка, не догма.
+        cold_accepts_dry = code != DEMO_SITE_CODE
         site = Site(code=code, name=name, kind=kind, city=city, address=address,
-                    capacity_pallets=capacity)
+                    capacity_pallets=capacity, cold_accepts_dry=cold_accepts_dry)
         db.add(site)
         db.flush()
 
         for i in range(len(L.DOCK_XS)):
             x, z = L.dock_position(i)
-            if code == DEMO_SITE_CODE:
-                name, kind = DEMO_DOCKS[i % len(DEMO_DOCKS)]
-            else:
-                name, kind = f"Bay {i + 1}", "general"
+            plan = SITE_DOCKS.get(code) or [(f"Bay {j + 1}", "general")
+                                            for j in range(len(L.DOCK_XS))]
+            name, kind = plan[i % len(plan)]
             db.add(Dock(site_id=site.id, code=name, x=x, z=z,
                         status="free", kind=kind))
 
@@ -248,9 +254,25 @@ def _tick_site(db: Session, site: Site, clock: SimClock, abs_now: float,
                                    "info"))
 
         elif truck.status == "at_gate":
+            # если на площадке вообще нет подходящего дока — не держим машину вечно
+            suitable = [d for d in sites_docks
+                        if dock_fits(d, truck, site.cold_accepts_dry)]
+            waited = abs_now - (truck.gate_arrived_abs or abs_now)
+            if not suitable and waited > 30:
+                for ship in db.scalars(select(Shipment).where(Shipment.truck_id == truck.id)):
+                    db.delete(ship)
+                truck.status = "exited"
+                truck.exited_abs = abs_now
+                truck.x = -70.0
+                msgs.append(_event(
+                    db, site, now, "TRUCK_UNSERVED",
+                    f"{truck.code} не обслужен: на площадке нет подходящего дока "
+                    f"(груз {truck.cargo})", "warn"))
+                continue
+
             if site.code not in MANUAL_SITES:
                 free = next((d for d in sites_docks
-                             if d.status == "free" and dock_fits(d, truck)), None)
+                             if d.status == "free" and dock_fits(d, truck, site.cold_accepts_dry)), None)
                 if free is not None:
                     _dock_assign(db, site, truck, free, now, abs_now, "auto")
 
@@ -475,21 +497,26 @@ def complete_inbound(db: Session, site: Site, inbound: Inbound, abs_now: float,
 def _record_kpi(db: Session, site: Site, abs_now: float) -> None:
     shipments = list(db.scalars(select(Shipment).where(Shipment.site_id == site.id)))
     delivered = [s for s in shipments if s.status == "delivered" and s.on_time is not None][-40:]
-    on_time = (sum(s.on_time or 0 for s in delivered) / len(delivered) * 100) if delivered else 96.0
-
-    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
-    trucks = list(db.scalars(select(Truck).where(Truck.site_id == site.id)))
-    inventory = list(db.scalars(select(Inventory).where(Inventory.site_id == site.id)))
     finished = list(db.scalars(select(Shipment).where(
         Shipment.site_id == site.id,
         Shipment.loaded_minute.is_not(None),
     ).order_by(Shipment.id.desc()).limit(40)))
+
+    # нет завершённых операций — не пишем точку, чтобы не выдумывать значения
+    if not delivered and not finished:
+        return
+
+    on_time = (sum(s.on_time or 0 for s in delivered) / len(delivered) * 100) if delivered else 0.0
+    docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id)))
+    trucks = list(db.scalars(select(Truck).where(Truck.site_id == site.id)))
+    inventory = list(db.scalars(select(Inventory).where(Inventory.site_id == site.id)))
+
     if finished:
         dwell = sum((s.loaded_minute or 0) - s.created_minute for s in finished) / len(finished)
     else:
         previous = db.scalar(select(KpiPoint).where(KpiPoint.site_id == site.id)
                              .order_by(KpiPoint.abs_minute.desc()))
-        dwell = previous.dwell_min if previous else 24.0
+        dwell = previous.dwell_min if previous else 0.0
 
     db.add(KpiPoint(
         site_id=site.id,
@@ -616,7 +643,7 @@ def start_demo_scenario(db: Session, site: Site, clock: SimClock) -> None:
     db.flush()
 
     docks = list(db.scalars(select(Dock).where(Dock.site_id == site.id).order_by(Dock.id)))
-    dry_docks = [d for d in docks if d.kind == "general"][:3]
+    dry_docks = [d for d in docks if d.kind == "general"]
 
     partners = ["Smart Logistic", "Bishkek Retail", "Ala-Too Market"]
     carriers = ["CargoVista", "Bluepeak", "Nordline"]
@@ -625,7 +652,7 @@ def start_demo_scenario(db: Session, site: Site, clock: SimClock) -> None:
         truck = Truck(
             code=f"TRK-{900 + index}", carrier=carriers[index % len(carriers)],
             site_id=site.id, dock_id=dock.id, status="loading", cargo="dry",
-            loading_minutes=30.0, eta_minute=[30.0, 22.0, 8.0][index],
+            loading_minutes=90.0, eta_minute=[90.0, 80.0, 70.0, 10.0][index],
             x=dock.x, z=dock.z + L.TRUCK_PARK_OFFSET_Z,
             gate_arrived_abs=abs_now - 40,
             dock_assigned_abs=abs_now - 36,
@@ -657,21 +684,28 @@ def start_demo_scenario(db: Session, site: Site, clock: SimClock) -> None:
     ))
 
 
-def dock_fits(dock: Dock, truck: Truck) -> bool:
-    """Подходит ли док под груз машины: холодовой груз — только в холодовой док."""
+def dock_fits(dock: Dock, truck: Truck, cold_accepts_dry: bool = True) -> bool:
+    """Подходит ли док под груз машины.
+
+    Правило площадки: холодовой груз — только в холодовой док. Обратное
+    (может ли холодовой док принимать обычный груз) — настройка площадки
+    `cold_accepts_dry`, а не универсальное утверждение.
+    """
     if truck.cargo == "cold":
         return dock.kind == "cold"
-    return dock.kind != "cold"
+    if dock.kind == "cold":
+        return cold_accepts_dry
+    return True
 
 
-def dock_reason(dock: Dock, truck: Truck) -> str:
-    """Почему док нельзя назначить этой машине."""
+def dock_reason(dock: Dock, truck: Truck, cold_accepts_dry: bool = True) -> str:
+    """Почему док нельзя назначить этой машине (или пустая строка)."""
     if dock.status != "free":
         return "занят" if dock.status != "loading" else "идёт погрузка"
-    if not dock_fits(dock, truck):
+    if not dock_fits(dock, truck, cold_accepts_dry):
         if dock.kind == "cold":
-            return "только для холодового груза"
-        return "не подходит для холодового груза"
+            return "только для холодового груза (правило площадки)"
+        return "нет холодового режима"
     return ""
 
 
@@ -809,7 +843,7 @@ def snapshot(db: Session, site_code: str | None = None) -> dict:
         Shipment.status == "delivered",
         Shipment.on_time.is_not(None),
     ).order_by(Shipment.id.desc()).limit(40)))
-    on_time = (sum(delivered) / len(delivered) * 100) if delivered else 96.0
+    on_time = (sum(delivered) / len(delivered) * 100) if delivered else None
 
     dock_by_id = {d.id: d for d in docks}
     abs_now = (clock.day - 1) * 1440 + clock.minute
@@ -838,11 +872,14 @@ def snapshot(db: Session, site_code: str | None = None) -> dict:
     events = list(db.scalars(select(EventLog).where(EventLog.site_id == site.id)
                              .order_by(EventLog.id.desc()).limit(12)))
 
-    avg_dwell = 0.0
-    finished = [s for s in shipments if s.loaded_minute is not None]
-    if finished:
-        avg_dwell = sum((s.loaded_minute or 0) - s.created_minute
-                        for s in finished) / len(finished)
+    # «Цикл погрузки»: от создания отправки до окончания погрузки.
+    # Если завершённых погрузок нет — значения нет, а не ноль.
+    finished = list(db.scalars(select(Shipment).where(
+        Shipment.site_id == site.id,
+        Shipment.loaded_minute.is_not(None),
+    ).order_by(Shipment.id.desc()).limit(40)))
+    avg_dwell = (sum((s.loaded_minute or 0) - s.created_minute for s in finished)
+                 / len(finished)) if finished else None
 
     # Метрики рейса считаем по завершённым рейсам (машина покинула территорию)
     trips = list(db.scalars(select(Truck).where(
@@ -869,6 +906,7 @@ def snapshot(db: Session, site_code: str | None = None) -> dict:
             "city": site.city,
             "address": site.address,
             "capacity": site.capacity_pallets,
+            "cold_accepts_dry": bool(site.cold_accepts_dry),
         },
         "clock": {
             "minute": round(clock.minute, 2),
@@ -876,7 +914,9 @@ def snapshot(db: Session, site_code: str | None = None) -> dict:
             "time": _hhmm(clock.minute),
         },
         "kpi": {
-            "on_time_pct": round(on_time, 1),
+            "on_time_pct": round(on_time, 1) if on_time is not None else None,
+            "on_time_sample": len(delivered),
+            "dwell_sample": len(finished),
             "trucks_on_site": len(trucks_on_site),
             "trucks_total": len(trucks),
             "docks_used": sum(1 for d in docks if d.status != "free"),
@@ -886,7 +926,7 @@ def snapshot(db: Session, site_code: str | None = None) -> dict:
             "outbound_today": loaded_today,
             "putaways_today": putaways_today,
             "cv_events_today": cv_events_today,
-            "avg_dwell_min": round(avg_dwell, 1),
+            "avg_dwell_min": round(avg_dwell, 1) if avg_dwell is not None else None,
             "queue_avg_min": queue_avg,
             "dock_avg_min": dock_avg,
             "site_avg_min": site_avg,

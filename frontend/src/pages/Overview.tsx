@@ -24,6 +24,10 @@ function DemoBar({ site }: { site: string }) {
   }, [load])
 
   const action = async (kind: 'start' | 'pause' | 'reset') => {
+    if (kind === 'reset' && !window.confirm(
+      'Сбросить ВСЕ площадки к начальному состоянию демо? Текущая сцена и журнал будут очищены.')) {
+      return
+    }
     setBusy(kind)
     try {
       await fetch(`${API_BASE}/api/demo/${kind}`, { method: 'POST' })
@@ -49,8 +53,9 @@ function DemoBar({ site }: { site: string }) {
         Пауза
       </button>
       <button type="button" className="btn btn-small"
-        disabled={busy !== ''} onClick={() => action('reset')}>
-        Сброс
+        disabled={busy !== ''} onClick={() => action('reset')}
+        title="Сбрасывает все площадки, не только текущую">
+        Сброс всех площадок
       </button>
       <span
         className="demo-note"

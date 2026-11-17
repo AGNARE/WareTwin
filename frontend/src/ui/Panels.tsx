@@ -77,9 +77,11 @@ export function KpiColumn({ state }: { state: TwinState }) {
     {
       icon: ICONS.clock,
       label: 'Доставка в срок',
-      value: `${kpi.on_time_pct.toFixed(1)}%`,
-      delta: `${kpi.avg_dwell_min} мин средний цикл`,
-      warn: kpi.on_time_pct < 90,
+      value: kpi.on_time_pct == null ? 'нет данных' : `${kpi.on_time_pct.toFixed(1)}%`,
+      delta: kpi.on_time_sample
+        ? `по последним ${kpi.on_time_sample} доставкам`
+        : 'нет завершённых доставок',
+      warn: kpi.on_time_pct != null && kpi.on_time_pct < 90,
     },
     {
       icon: ICONS.grid,
@@ -146,7 +148,11 @@ export function SidePanel({ state, cvReady }: { state: TwinState; cvReady: boole
             </div>
             <div>
               <div className="stat-label">Цикл погрузки</div>
-              <div className="stat-value">{kpi.avg_dwell_min} <small>мин</small></div>
+              <div className="stat-value">
+                {kpi.avg_dwell_min == null
+                  ? <span className="kpi-none">нет данных</span>
+                  : <>{kpi.avg_dwell_min} <small>мин</small></>}
+              </div>
             </div>
           </div>
         </section>

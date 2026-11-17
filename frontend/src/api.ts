@@ -77,7 +77,9 @@ export interface QueueItem {
 }
 
 export interface Kpi {
-  on_time_pct: number
+  on_time_pct: number | null
+  on_time_sample: number
+  dwell_sample: number
   trucks_on_site: number
   trucks_total: number
   docks_used: number
@@ -87,7 +89,7 @@ export interface Kpi {
   outbound_today: number
   putaways_today: number
   cv_events_today: number
-  avg_dwell_min: number
+  avg_dwell_min: number | null
 }
 
 export interface Layout {

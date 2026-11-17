@@ -93,17 +93,35 @@ def dock_options(site: str = "WH-01", truck: str = "",
                             .order_by(Dock.id)))
     options = []
     for dock in docks:
-        reason = engine.dock_reason(dock, row)
+        reason = engine.dock_reason(dock, row, site_row.cold_accepts_dry)
+        fits = engine.dock_fits(dock, row, site_row.cold_accepts_dry)
+        if not fits:
+            group = "unsuitable"
+        elif dock.status == "free":
+            group = "free_suitable"
+        else:
+            group = "busy_suitable"
         options.append({
             "code": dock.code,
             "kind": dock.kind,
             "status": dock.status,
-            "available": not reason,
+            "available": group == "free_suitable",
             "reason": reason,
+            "group": group,
         })
 
-    return {"truck": row.code, "cargo": row.cargo, "status": row.status,
-            "docks": options}
+    return {
+        "truck": row.code,
+        "cargo": row.cargo,
+        "status": row.status,
+        "policy": {"cold_accepts_dry": site_row.cold_accepts_dry},
+        "counts": {
+            "free_suitable": len([o for o in options if o["group"] == "free_suitable"]),
+            "busy_suitable": len([o for o in options if o["group"] == "busy_suitable"]),
+            "unsuitable": len([o for o in options if o["group"] == "unsuitable"]),
+        },
+        "docks": options,
+    }
 
 
 @router.post("/assign-dock")
@@ -126,7 +144,7 @@ def assign_dock(payload: dict = Body(...), db: Session = Depends(get_db)) -> dic
     if dock is None:
         raise HTTPException(status_code=404, detail="док не найден")
 
-    reason = engine.dock_reason(dock, truck)
+    reason = engine.dock_reason(dock, truck, site.cold_accepts_dry)
     if reason:
         raise HTTPException(status_code=409, detail=f"док {dock.code} недоступен: {reason}")
 
