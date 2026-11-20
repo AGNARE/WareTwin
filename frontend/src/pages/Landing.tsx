@@ -117,23 +117,30 @@ export function Landing() {
       <main>
         <section className="wr-hero">
           <div className="wr-wrap">
-            <div ref={heroRef} className="wr-hero-copy wr-reveal">
-              <div className="wr-eyebrow">Цифровой двойник склада</div>
-              <h1>
-                Склад,<br />
-                который<br />
-                <span>видно</span>
-              </h1>
-            </div>
+            <div className="wr-hero-grid">
+              <div ref={heroRef} className="wr-hero-copy wr-reveal">
+                <div className="wr-eyebrow">Цифровой двойник склада</div>
+                <h1>
+                  Склад,<br />
+                  который<br />
+                  <span>видно</span>
+                </h1>
+              </div>
 
-            <div className="wr-hero-bottom">
-              <p className="wr-hero-lead">
-                Очередь на КПП, занятость ворот, погрузка и выезд — одна живая
-                картина. Проблема видна до того, как стала простоем.
-              </p>
-              <div className="wr-hero-actions">
-                <a className="wr-btn wr-btn-lg" href="/login">Открыть демо</a>
-                <a className="wr-link" href="#product">Смотреть продукт →</a>
+              <div className="wr-hero-side">
+                <p className="wr-hero-lead">
+                  Очередь на КПП, занятость ворот, погрузка и выезд — одна живая
+                  картина. Проблема видна до того, как стала простоем.
+                </p>
+                <div className="wr-hero-actions">
+                  <a className="wr-btn wr-btn-lg" href="/login">Открыть демо</a>
+                  <a className="wr-link" href="#product">Смотреть продукт →</a>
+                </div>
+                <dl className="wr-hero-facts">
+                  <div><dt>3</dt><dd>площадки в системе</dd></div>
+                  <div><dt>6</dt><dd>ворот на каждой</dd></div>
+                  <div><dt>24/7</dt><dd>картина без обзвона</dd></div>
+                </dl>
               </div>
             </div>
 
