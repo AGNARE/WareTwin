@@ -1044,7 +1044,8 @@ table.docks td.right { text-align: right; }
   color: var(--ink);
   font-family: "Inter Tight", "Inter", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  /* clip, а не hidden: hidden создаёт scroll-контейнер и ломает sticky */
+  overflow-x: clip;
   scroll-behavior: smooth;
 }
 .wr a { color: inherit; text-decoration: none; }
