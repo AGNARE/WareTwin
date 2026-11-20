@@ -60,11 +60,20 @@ const STEPS = [
   { n: '04', title: 'Цикл закрыт', text: 'Погрузка, отъезд, выезд. Док освобождён, метрики пересчитаны.' },
 ]
 
+const THEME_KEY = 'waretwin-landing-theme'
+
 export function Landing() {
   const [menu, setMenu] = useState(false)
+  const [theme, setTheme] = useState<'light' | 'dark'>(
+    () => (window.localStorage.getItem(THEME_KEY) as 'light' | 'dark') ?? 'light',
+  )
   const [progress, setProgress] = useState(0)
   const [activeStep, setActiveStep] = useState(0)
   const stickyRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    window.localStorage.setItem(THEME_KEY, theme)
+  }, [theme])
 
   useEffect(() => {
     const onScroll = () => {
@@ -90,7 +99,7 @@ export function Landing() {
   const rolesRef = useReveal<HTMLDivElement>()
 
   return (
-    <div className="ld">
+    <div className="ld" data-theme={theme}>
       <header className={`ld-nav ${progress > 0.02 ? 'solid' : ''}`}>
         <a className="ld-brand" href="/">
           <span className="ld-mark">W</span>
@@ -103,6 +112,24 @@ export function Landing() {
           <a href="#roles">Доступ</a>
         </nav>
         <div className="ld-nav-actions">
+          <button
+            type="button"
+            className="ld-theme"
+            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+            aria-label={theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
+            title={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
+          >
+            {theme === 'light' ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <circle cx="12" cy="12" r="4.2" />
+                <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19" />
+              </svg>
+            )}
+          </button>
           <a className="ld-ghost" href="/login">Войти</a>
           <a className="ld-cta" href="/login">Открыть демо</a>
         </div>
