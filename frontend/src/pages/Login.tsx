@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { login } from '../auth'
 
+const DEMO = [
+  { user: 'dispatcher', pass: 'Dispatch123!', role: 'Диспетчер', note: 'очередь, доки, приёмка', initial: 'Д' },
+  { user: 'admin', pass: 'Admin123!', role: 'Администратор', note: 'пользователи и демо', initial: 'А' },
+  { user: 'viewer', pass: 'View123!', role: 'Наблюдатель', note: 'только просмотр', initial: 'Н' },
+]
+
 export function Login() {
   const [username, setUsername] = useState('dispatcher')
   const [password, setPassword] = useState('')
@@ -21,77 +27,93 @@ export function Login() {
     }
   }
 
-  const fill = (name: string, pass: string) => {
-    setUsername(name)
-    setPassword(pass)
-    setError('')
-  }
-
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <a className="auth-brand" href="/">
-          <span className="brand-mark">W</span>
-          <span>WareTwin</span>
-        </a>
+    <div className="auth">
+      <section className="auth-panel">
+        <header className="auth-top">
+          <a className="auth-brand" href="/">
+            <span className="brand-mark">W</span>
+            <span>WareTwin</span>
+          </a>
+          <a className="auth-help" href="/">На главную</a>
+        </header>
 
-        <h1>Вход в систему</h1>
-        <p className="auth-sub">Доступ к площадкам, доклад и действиям — по роли.</p>
+        <div className="auth-body">
+          <h1>Вход в систему</h1>
+          <p className="auth-lead">
+            Площадки, очередь на КПП и действия диспетчера — по вашей роли.
+          </p>
 
-        <form onSubmit={submit} className="auth-form">
-          <label>
-            Логин
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label>
-            Пароль
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          <form onSubmit={submit} className="auth-form">
+            <label>
+              <span>Логин</span>
+              <input
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              <span>Пароль</span>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            </label>
 
-          {error ? <div className="auth-error">{error}</div> : null}
+            {error ? <div className="auth-error">{error}</div> : null}
 
-          <button type="submit" className="btn auth-submit" disabled={busy}>
-            {busy ? 'Проверяем…' : 'Войти'}
-          </button>
-        </form>
+            <button type="submit" className="auth-submit" disabled={busy}>
+              {busy ? 'Проверяем…' : 'Войти'}
+            </button>
+          </form>
 
-        <div className="auth-demo">
-          <div className="auth-demo-title">Демонстрационные учётные записи</div>
-          <button type="button" className="auth-demo-row" onClick={() => fill('admin', 'Admin123!')}>
-            <b>admin</b><span>Администратор · управление и действия</span>
-          </button>
-          <button type="button" className="auth-demo-row" onClick={() => fill('dispatcher', 'Dispatch123!')}>
-            <b>dispatcher</b><span>Диспетчер · очередь и доки</span>
-          </button>
-          <button type="button" className="auth-demo-row" onClick={() => fill('viewer', 'View123!')}>
-            <b>viewer</b><span>Наблюдатель · только просмотр</span>
-          </button>
+          <div className="auth-demo">
+            <div className="auth-demo-title">Демо-доступ · выберите роль</div>
+            <div className="auth-demo-grid">
+              {DEMO.map((item) => (
+                <button
+                  key={item.user}
+                  type="button"
+                  className="auth-role"
+                  onClick={() => { setUsername(item.user); setPassword(item.pass); setError('') }}
+                >
+                  <span className="auth-role-avatar">{item.initial}</span>
+                  <span className="auth-role-text">
+                    <b>{item.role}</b>
+                    <i>{item.note}</i>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <a className="auth-back" href="/">← На главную</a>
-      </div>
+        <footer className="auth-foot">
+          Учебный стенд · данные синтетические · не для принятия решений
+        </footer>
+      </section>
 
-      <aside className="auth-aside">
-        <div className="auth-aside-title">Что даёт вход</div>
-        <ul>
-          <li><b>Диспетчер</b> — видит очередь, назначает доки, подтверждает приёмку.</li>
-          <li><b>Администратор</b> — управляет пользователями и демонстрацией.</li>
-          <li><b>Наблюдатель</b> — смотрит площадку без права менять.</li>
-        </ul>
-        <p className="auth-note">
-          Учебный стенд: данные синтетические, решения по ним не принимаются.
-        </p>
+      <aside className="auth-visual">
+        <img src="/photos/racking.jpg" alt="Стеллажи склада: оранжевые балки, паллетное хранение" />
+        <div className="auth-visual-shade" />
+        <div className="auth-visual-content">
+          <div className="auth-visual-kicker">Площадка SL-01 · Бишкек</div>
+          <p className="auth-quote">
+            «Раньше звонил на площадку, чтобы понять, что у третьего дока.
+            Теперь смотрю и вижу сам».
+          </p>
+          <div className="auth-stats">
+            <div><b>6</b><span>ворот на площадке</span></div>
+            <div><b>2–3 мин</b><span>реакция вместо 15–40</span></div>
+            <div><b>24/7</b><span>картина без обзвона</span></div>
+          </div>
+        </div>
+        <div className="auth-visual-note">Фото: стеллажный склад, открытые материалы</div>
       </aside>
     </div>
   )

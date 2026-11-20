@@ -121,7 +121,10 @@ export function SidePanel({ state, cvReady }: { state: TwinState; cvReady: boole
   return (
     <aside className="side">
       <div className="side-scroll">
-        <section className="panel card">
+        <section className="panel card site-card">
+          {site.code === 'SL-01' ? (
+            <img className="site-photo" src="/photos/facade.jpg" alt="Фасад площадки SL-01" loading="lazy" />
+          ) : null}
           <div className="card-head">
             <div>
               <div className="card-title">{site.name}</div>

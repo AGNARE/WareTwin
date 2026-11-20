@@ -103,6 +103,36 @@ export function Landing() {
         </div>
       </section>
 
+      <section className="lp-photos">
+        <figure>
+          <img src="/photos/facade.jpg" alt="Фасад склада: шесть ворот с док-шелтерами" loading="lazy" />
+          <figcaption>Фасад: шесть ворот с док-шелтерами — столько же доков в модели</figcaption>
+        </figure>
+        <figure>
+          <img src="/photos/racking.jpg" alt="Внутри склада: паллетные стеллажи" loading="lazy" />
+          <figcaption>Внутри: паллетные стеллажи, оранжевые балки — та же геометрия в 3D</figcaption>
+        </figure>
+      </section>
+
+      <section className="lp-3d">
+        <figure>
+          <img src="/photos/scene-iso.jpg" alt="Изометрическая 3D-сцена площадки" loading="lazy" />
+        </figure>
+        <div>
+          <div className="lp-kicker">3D-модель площадки</div>
+          <h2>Не схема, а место, которое узнают</h2>
+          <p>
+            Площадка собрана в масштабе: корпус, шесть ворот, двор, КПП, зона
+            ожидания. Машина, которая стоит у дока, стоит там же, где и в жизни —
+            и это видно без объяснений.
+          </p>
+          <ul>
+            <li>состояние приходит из симулятора, а не рисуется картинкой</li>
+            <li>нажимаете на машину — видите рейс и время ожидания</li>
+            <li>сцена меняется синхронно с журналом событий</li>
+          </ul>
+        </div>
+      </section>
       <section className="lp-section" id="product">
         <div className="lp-section-head">
           <div className="lp-kicker">Возможности</div>
