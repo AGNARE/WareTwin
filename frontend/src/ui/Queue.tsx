@@ -99,15 +99,16 @@ function DockPicker({ site, truck, canAct, onClose }: {
   useEffect(() => {
     let alive = true
     const load = () => {
-      fetch(`${API_BASE}/api/actions/dock-options?site=${site}&truck=${truck.code}`)
-        .then((r) => r.json() as Promise<{ docks: DockOption[]; policy?: { cold_accepts_dry: boolean } }>)
+      apiFetch(`/api/actions/dock-options?site=${site}&truck=${truck.code}`)
+        .then((r) => (r.ok ? r.json() : { docks: [], policy: undefined }) as Promise<{ docks: DockOption[]; policy?: { cold_accepts_dry: boolean } }>)
         .then((data) => {
           if (!alive) return
-          setOptions(data.docks)
+          const list = data.docks ?? []
+          setOptions(list)
           setPolicy(data.policy?.cold_accepts_dry ?? null)
           setChoice((prev) => {
-            if (prev && data.docks.some((d) => d.code === prev && d.available)) return prev
-            const first = data.docks.find((d) => d.available)
+            if (prev && list.some((d) => d.code === prev && d.available)) return prev
+            const first = list.find((d) => d.available)
             return first ? first.code : ''
           })
         })
