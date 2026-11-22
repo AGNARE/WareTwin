@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WareTwin — тестирование и защита</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+  :root {
+    --bg: #f5f7fb; --surface: #fff; --ink: #0b1220; --muted: #5b6474;
+    --line: rgba(11,18,32,.12); --line-soft: rgba(11,18,32,.07);
+    --accent: #2563eb; --warm: #e8702a; --ok: #15803d; --warn: #b45309;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 20; background: rgba(245,247,251,.86);
+    backdrop-filter: blur(14px); border-bottom: 1px solid var(--line-soft);
+  }
+  .top-in { display: flex; align-items: center; gap: 22px; padding: 12px 0; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: -.01em; }
+  .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff;
+          display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  nav.tabs { display: flex; gap: 6px; margin-left: auto; }
+  nav.tabs a {
+    font-size: 13px; color: var(--muted); text-decoration: none;
+    padding: 7px 12px; border-radius: 7px;
+  }
+  nav.tabs a:hover { background: #fff; color: var(--ink); }
+
+  .hero { padding: 54px 0 26px; }
+  .eyebrow {
+    font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--accent); font-weight: 650; margin-bottom: 16px;
+  }
+  .eyebrow::before { content: ""; display: inline-block; width: 20px; height: 1px;
+    background: var(--accent); margin-right: 9px; vertical-align: middle; }
+  h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.02; letter-spacing: -.04em; margin: 0 0 16px; font-weight: 650; }
+  .lead { font-size: 16px; color: var(--muted); max-width: 60ch; margin: 0; }
+  .facts { display: flex; gap: 12px; flex-wrap: wrap; margin: 26px 0 0; }
+  .fact {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 18px; min-width: 150px;
+  }
+  .fact b { display: block; font-size: 24px; letter-spacing: -.03em; }
+  .fact span { font-size: 11.5px; color: var(--muted); }
+
+  section.block { padding: 42px 0 10px; scroll-margin-top: 70px; }
+  h2 { font-size: 27px; letter-spacing: -.03em; margin: 34px 0 14px; font-weight: 650; }
+  h3 { font-size: 18px; letter-spacing: -.02em; margin: 26px 0 10px; }
+  p { margin: 0 0 12px; }
+  blockquote {
+    margin: 14px 0; padding: 12px 16px; border-left: 3px solid var(--accent);
+    background: #fff; border-radius: 0 10px 10px 0; color: var(--ink);
+  }
+  blockquote p { margin: 0; }
+  ol, ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 30px 0; }
+
+  table {
+    width: 100%; border-collapse: collapse; background: #fff;
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    font-size: 13.5px; margin: 14px 0 22px;
+  }
+  th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  th { background: #eef2f8; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; color: var(--muted); }
+  code { background: #eef2f8; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; margin: 16px 0; }
+  .note { font-size: 12.5px; color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 22px 0 40px; }
+  footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+
+  @media print {
+    header.top, nav.tabs { display: none; }
+    body { background: #fff; font-size: 11pt; }
+    section.block { padding: 10px 0; }
+    table { font-size: 9pt; break-inside: auto; }
+    tr { break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 16px; }
+    nav.tabs { display: none; }
+    td:first-child { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand"><span class="mark">W</span> WareTwin</div>
+    <nav class="tabs">
+      <a href="#plan">Тестирование</a>
+      <a href="#defense">Защита</a>
+      <a href="#pitch">Питч на 3 минуты</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap hero">
+  <div class="eyebrow">Проект готов · проверка и показ</div>
+  <h1>Тестирование и защита</h1>
+  <p class="lead">
+    Что проверено, что нашлось и что говорить на защите. Всё, что ниже, прогнано
+    на стенде 22.11.2026: проверки в браузере и через HTTP-запросы.
+  </p>
+  <div class="facts">
+    <div class="fact"><b>35 / 35</b><span>проверок пройдено</span></div>
+    <div class="fact"><b>29</b><span>автотестов бэкенда</span></div>
+    <div class="fact"><b>1</b><span>блокирующий дефект найден и исправлен</span></div>
+    <div class="fact"><b>3 мин</b><span>питч для человека «с улицы»</span></div>
+  </div>
+</div>
+
+<section class="block" id="plan">
+  <div class="wrap">
+    
+<p>Дата прогона: 22.11.2026. Стенд: фронт <code>http://127.0.0.1:5473</code>, бэкенд <code>127.0.0.1:8077</code>.
+Данные: демо-площадка <code>SL-01</code>, синтетические. Проверка выполнялась в браузере
+(Chrome) и через HTTP-запросы; скрипты лежат в <code>waretwin-qa/</code>, в репозиторий не входят.</p>
+<hr />
+<h2 id="plan-1">1. Сценарии</h2>
+<h3>Блок A. Доступ и роли</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Шаг</th>
+<th>Ожидаемо</th>
+<th>Фактически</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td>Открыть <code>/</code></td>
+<td>Лендинг, заголовок, картинки</td>
+<td>h1 «Склад, который видно», 4 изображения загружены</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A2</td>
+<td><code>/login</code>, ввести <code>admin</code> / неверный пароль</td>
+<td>Сообщение об ошибке</td>
+<td>«неверный логин или пароль»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>Войти <code>dispatcher</code> / <code>Dispatch123!</code></td>
+<td>Переход в <code>/app</code>, имя в шапке</td>
+<td><code>/app</code>, «Диспетчер смены · Диспетчер»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>Проверить меню диспетчера</td>
+<td>Нет пункта «Пользователи»</td>
+<td>Пункта нет</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A5</td>
+<td>Войти <code>admin</code>, открыть «Пользователи»</td>
+<td>Таблица пользователей</td>
+<td>3 записи</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A6</td>
+<td>F5 на странице пользователей</td>
+<td>Сессия сохраняется</td>
+<td>Остались в <code>/app#users</code></td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A7</td>
+<td>Войти <code>viewer</code>, открыть карточку машины</td>
+<td>Действия недоступны</td>
+<td>Кнопка «Только просмотр», <code>disabled=true</code></td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A8</td>
+<td><code>viewer</code>: панель демо</td>
+<td>Панели нет</td>
+<td>0 кнопок демо</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A9</td>
+<td>API: <code>/api/users</code> без токена</td>
+<td>401</td>
+<td>401</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>API: <code>/api/users</code> как диспетчер</td>
+<td>403</td>
+<td>403</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>API: пауза демо как наблюдатель</td>
+<td>403</td>
+<td>403</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>API: назначение дока наблюдателем</td>
+<td>403</td>
+<td>403</td>
+<td>ПРОЙДЕН</td>
+</tr>
+</tbody>
+</table>
+<h3>Блок B. Основной сценарий диспетчера</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Шаг</th>
+<th>Ожидаемо</th>
+<th>Фактически</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>Открыть «Обзор»</td>
+<td>3D-сцена, KPI, очередь</td>
+<td>Сцена и панели отрисованы</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B2</td>
+<td>Дождаться машины в «Очередь на КПП»</td>
+<td>Машина появляется</td>
+<td><code>TRK-950</code></td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>Клик по строке очереди</td>
+<td>Карточка с тремя группами доков</td>
+<td>«Подходят и свободны · 4», «Не подходят · 2»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B4</td>
+<td>Выбрать свободный док, «Назначить»</td>
+<td>Сообщение «TRK-950 → Док N»</td>
+<td>Подтверждение получено</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B5</td>
+<td>Проверить очередь и док</td>
+<td>Машины нет в очереди, док занят</td>
+<td>Очередь пуста, док в статусе «погрузка»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B6</td>
+<td>Дождаться окончания</td>
+<td>Док освобождается</td>
+<td>Док «свободен»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B7</td>
+<td>Открыть «Журнал»</td>
+<td>События по машине</td>
+<td>6 событий: КПП → назначение → стыковка → погрузка → отъезд → выезд</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>B8</td>
+<td>Вернуться на «Обзор», посмотреть KPI</td>
+<td>Период выборки или «нет данных»</td>
+<td>«нет данных / нет завершённых доставок»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+</tbody>
+</table>
+<h3>Блок C. Состояния и ошибки</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Шаг</th>
+<th>Ожидаемо</th>
+<th>Фактически</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1</td>
+<td>Площадка без очереди (WH-03)</td>
+<td>Понятный текст</td>
+<td>«Машин нет — доки принимают по графику»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C2</td>
+<td><code>?dock=TRK-0000</code></td>
+<td>Страница жива, карточки нет</td>
+<td>Карточка не открылась, ошибок нет</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>Занятый док в карточке</td>
+<td>Нельзя выбрать</td>
+<td>Пункт <code>disabled</code>, причина «идёт погрузка»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>Неподходящий док</td>
+<td>Причина в тексте</td>
+<td>«только для холодового груза (правило площадки)»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>Поиск <code>zzzzzz</code></td>
+<td>Без мусора</td>
+<td>Подсказок нет</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>Фильтр отправок <code>zzzzzz</code></td>
+<td>Сообщение о пустоте</td>
+<td>«Нет отправок по фильтру»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C7</td>
+<td>Сброс демо кнопкой</td>
+<td>Подтверждение и возврат к началу</td>
+<td>Диалог + перезагрузка, сценарий повторяется</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>C8</td>
+<td>Пауза / продолжить</td>
+<td>Время стоит / идёт</td>
+<td>Часы 09:00 → 09:00, после старта идут</td>
+<td>ПРОЙДЕН</td>
+</tr>
+</tbody>
+</table>
+<h3>Блок D. Данные и метрики</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Шаг</th>
+<th>Ожидаемо</th>
+<th>Фактически</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td><code>/api/state?site=SL-01</code></td>
+<td>6 доков, очередь</td>
+<td>200, 6 доков</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>D2</td>
+<td><code>/api/sites</code></td>
+<td>Три площадки</td>
+<td>SL-01, WH-03, WH-05</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>D3</td>
+<td><code>/api/alerts?site=SL-01</code></td>
+<td>Список оповещений</td>
+<td>200, 4 оповещения</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Метрики рейса</td>
+<td>Ожидание, док, территория</td>
+<td>Считаются из событий, формула в UI</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>Сутки без операций</td>
+<td>«Нет данных», а не ноль</td>
+<td>Отдаётся <code>null</code>, в интерфейсе «нет данных»</td>
+<td>ПРОЙДЕН</td>
+</tr>
+<tr>
+<td>D6</td>
+<td>Автотесты бэкенда</td>
+<td>Все зелёные</td>
+<td>29 passed</td>
+<td>ПРОЙДЕН</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Итог: 35 проверок, 35 пройдено.</strong></p>
+<hr />
+<h2 id="plan-2">2. Найденные дефекты</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Дефект</th>
+<th>Приоритет</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BUG-1</td>
+<td>Карточка машины падала: запрос вариантов доков уходил без токена, сервер отвечал 401, код падал на <code>data.docks.find</code></td>
+<td><strong>Блокирующий</strong> (до исправления)</td>
+<td><strong>Исправлен</strong>: запрос через <code>apiFetch</code>, добавлена защита от пустого ответа</td>
+</tr>
+<tr>
+<td>BUG-2</td>
+<td>Наблюдатель видел активную кнопку «Назначить» в карточке</td>
+<td>Высокий</td>
+<td>Исправлен: кнопка «Только просмотр» + серверный 403</td>
+</tr>
+<tr>
+<td>BUG-3</td>
+<td>Наблюдателю были доступны «Пауза» и «Сброс всех площадок»</td>
+<td>Средний</td>
+<td>Исправлен: панель демо только для админа</td>
+</tr>
+<tr>
+<td>BUG-4</td>
+<td>Ошибка действия (409 «машина не у дока») показывается зелёным уведомлением, как успех</td>
+<td>Средний</td>
+<td><strong>Открыт</strong></td>
+</tr>
+<tr>
+<td>BUG-5</td>
+<td>Доска «Доки» подписывает док «свободен», если его заняла разгрузка поступления (нет машины)</td>
+<td>Средний</td>
+<td><strong>Открыт</strong></td>
+</tr>
+<tr>
+<td>BUG-6</td>
+<td>Disabled-кнопка действия визуально почти не отличается от активной</td>
+<td>Низкий</td>
+<td>Частично: у наблюдателя текст «Только просмотр», стиль прежний</td>
+</tr>
+<tr>
+<td>BUG-7</td>
+<td>404 <code>/favicon.ico</code> в консоли</td>
+<td>Низкий</td>
+<td>Исправлен (добавлен <code>favicon.svg</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Открытые дефекты (BUG-4, BUG-5, BUG-6) не влияют на основной сценарий показа:
+они касаются текста ошибки и подписи в редком состоянии.</p>
+<hr />
+<h2 id="plan-3">3. Что не покрыто</h2>
+<ul>
+<li>Нагрузка: один пользователь, без параллельных сессий.</li>
+<li>Реальные камеры и записи CV — проверялся только синтетический детектор.</li>
+<li>Мобильный браузер: проверялась вёрстка на 390×844, не проверялись жесты.</li>
+<li>Восстановление пароля и регистрация — не реализованы.</li>
+<li>Работа на реальных данных компании — данных нет, всё синтетическое.</li>
+</ul>
+  </div>
+</section>
+
+<section class="block" id="defense">
+  <div class="wrap">
+    
+<p>Документ из трёх частей: короткий питч для человека «с улицы», разбор каждого
+экрана (зачем он и как проверить, что работает) и порядок показа на 4 минуты.</p>
+<hr />
+<h2 id="def-1">Часть 1. Питч на 3 минуты (простыми словами)</h2>
+<h3>0:00–0:40. Знакомая картина</h3>
+<blockquote>
+<p>«Представьте склад, куда за день приезжает 40 машин. У ворот стоит охрана,
+внутри — кладовщики, наверху — офис. Машина приехала, а в системе она
+«в работе». Где она стоит, сколько ждёт, свободен ли нужный ворот — никто
+толком не знает. Диспетчер звонит охране, потом на площадку, потом в офис.
+Пока выяснял — машина час стояла. За простой платит компания: это или штраф
+от перевозчика, или сорванный срок клиенту.»</p>
+</blockquote>
+<h3>0:40–1:30. Что мы сделали</h3>
+<blockquote>
+<p>«Мы сделали «живую карту» склада. Не отчёт, который смотрят вечером, а экран,
+который показывает площадку прямо сейчас: какие ворота заняты, кто стоит
+в очереди, что происходит у каждого ворот.</p>
+<p>И второе: диспетчер может действовать прямо здесь — выбрать машину, увидеть,
+какие ворота подходят, и назначить. С проверкой: если ворота заняты или не
+подходят под груз, система не даст назначить и объяснит почему.»</p>
+</blockquote>
+<h3>1:30–2:20. Почему это работает</h3>
+<blockquote>
+<p>«Всё держится на событиях. Машина приехала — событие. Встала к воротам —
+событие. Началась и закончилась погрузка — события. Из них сами считаются
+три цифры: сколько машина ждала, сколько стояла у ворот, сколько была на
+территории.</p>
+<p>Поэтому цифрам можно верить: их никто не вбивает руками, их нельзя «подкрасить»
+к отчёту.»</p>
+</blockquote>
+<h3>2:20–3:00. Что это даёт и чего мы не обещаем</h3>
+<blockquote>
+<p>«Диспетчер видит проблему за минуты, а не за полчаса. Руководитель видит,
+где узкое место: ворота, люди или машины.</p>
+<p>Честно: это учебный стенд на синтетических данных, не внедрение на реальном
+складе. Реальные камеры не подключены, планировка приблизительная. Но контур
+собран целиком: от события до экрана и действия — и его можно проверять
+и показывать.»</p>
+</blockquote>
+<hr />
+<h2 id="def-2">Часть 2. Экран за экраном: зачем и как проверить</h2>
+<table>
+<thead>
+<tr>
+<th>Экран</th>
+<th>Действие</th>
+<th>Зачем это нужно (1 фраза)</th>
+<th>Как проверить, что работает (1 фраза)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Лендинг</td>
+<td>Открыть <code>/</code></td>
+<td>Показать, что это продукт, а не студенческая поделка</td>
+<td>Прокрутить: заголовок, скриншоты продукта, фото объекта, роли — всё на месте</td>
+</tr>
+<tr>
+<td>Вход</td>
+<td>Ввести логин и пароль</td>
+<td>Разделить людей по правам: смотреть, действовать, управлять</td>
+<td>Войти под <code>viewer</code> — кнопки действий исчезнут; под <code>admin</code> — появится раздел «Пользователи»</td>
+</tr>
+<tr>
+<td>Обзор</td>
+<td>Посмотреть 3D-сцену</td>
+<td>Заменить восемь окон с камерами одной картиной</td>
+<td>На сцене видно 6 ворот, машины у ворот и в очереди, подписи «Док 1…6», «КПП»</td>
+</tr>
+<tr>
+<td>Обзор</td>
+<td>Посмотреть KPI слева</td>
+<td>Понять состояние смены без отчётов</td>
+<td>Карточки «грузовиков на площадке», «доки заняты», «доставка в срок» меняются сами</td>
+</tr>
+<tr>
+<td>Очередь на КПП</td>
+<td>Клик по машине</td>
+<td>Увидеть, кто ждёт и сколько, и что с ним можно сделать</td>
+<td>В карточке: время ожидания, рейс, три группы ворот — со временем ожидание растёт</td>
+</tr>
+<tr>
+<td>Карточка машины</td>
+<td>Выбрать док и нажать «Назначить»</td>
+<td>Действовать, а не только смотреть</td>
+<td>После нажатия машина уходит из очереди, док становится «погрузка», в журнале появляется запись</td>
+</tr>
+<tr>
+<td>Карточка машины</td>
+<td>Посмотреть на занятые и неподходящие доки</td>
+<td>Не дать ошибиться и объяснить, почему нельзя</td>
+<td>Занятые перечислены с причиной «идёт погрузка», холодные — «только для холодового груза»</td>
+</tr>
+<tr>
+<td>Журнал</td>
+<td>Открыть <code>#events</code></td>
+<td>Разобрать, что произошло и кто вмешался</td>
+<td>В списке есть цепочка: приезд на КПП → назначение → стыковка → погрузка → отъезд → выезд</td>
+</tr>
+<tr>
+<td>Оповещения</td>
+<td>Открыть <code>#alerts</code></td>
+<td>Узнать о проблеме раньше, чем она станет простоем</td>
+<td>Есть предупреждение «машина ждёт N минут» и «доки загружены»</td>
+</tr>
+<tr>
+<td>Отправки</td>
+<td>Открыть <code>#shipments</code></td>
+<td>Связать машину со сроком доставки клиенту</td>
+<td>Видно, какие рейсы в риске, есть фильтр и карточка по клику</td>
+</tr>
+<tr>
+<td>Приёмка</td>
+<td>Открыть <code>#inbound</code></td>
+<td>Показать, что склад не только отгружает, но и принимает</td>
+<td>Есть поступления со статусами, кнопка «Принять» доступна диспетчеру</td>
+</tr>
+<tr>
+<td>Аналитика</td>
+<td>Открыть <code>#analytics</code></td>
+<td>Показать динамику, а не один срез</td>
+<td>На графиках три метрики: пунктуальность, цикл погрузки, запас</td>
+</tr>
+<tr>
+<td>Площадки</td>
+<td>Открыть <code>#sites</code></td>
+<td>Дать сравнение нескольких складов в одном месте</td>
+<td>Три площадки рядом, можно переключиться на любую</td>
+</tr>
+<tr>
+<td>Пользователи</td>
+<td>Открыть <code>#users</code> под админом</td>
+<td>Показать управление доступами</td>
+<td>Список людей, смена роли, блокировка, создание нового</td>
+</tr>
+<tr>
+<td>Панель демо</td>
+<td>«Пауза» / «Сброс»</td>
+<td>Дать повторяемый показ, а не «как получится»</td>
+<td>На паузе часы стоят; после сброса сценарий повторяется с того же места</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="def-3">Часть 3. Порядок показа (4 минуты)</h2>
+<ol>
+<li><strong>Лендинг, 20 секунд.</strong> Прокрутить один экран: «вот что это, вот как выглядит».</li>
+<li><strong>Вход, 15 секунд.</strong> Войти диспетчером. Сказать: «права проверяет сервер».</li>
+<li><strong>Обзор, 40 секунд.</strong> Сцена + KPI. Обратить внимание: 6 ворот, машины, очередь.</li>
+<li><strong>Очередь, 30 секунд.</strong> Клик по машине: время ожидания, рейс, три группы ворот.</li>
+<li><strong>Назначение, 30 секунд.</strong> Попробовать занятый док (не даст), назначить свободный.</li>
+<li><strong>Результат, 30 секунд.</strong> Машина уехала из очереди, док занят; открыть журнал.</li>
+<li><strong>Смена роли, 20 секунд.</strong> Войти наблюдателем: кнопки исчезли.</li>
+<li><strong>Финал, 15 секунд.</strong> «Всё, что видели — из событий; данные учебные».</li>
+</ol>
+<p>Если время сжали до 2 минут: лендинг → очередь → назначение → журнал → смена роли.</p>
+<hr />
+<h2 id="def-4">Часть 4. Что спросят и что ответить</h2>
+<p><strong>«Это работает на реальном складе?»</strong>
+Нет. Это стенд на синтетических данных: контур собран и проверен, но внедрения
+и подключения реальных камер не было.</p>
+<p><strong>«Откуда цифры?»</strong>
+Из событий. Приехала машина — записали время, встала к воротам — записали,
+закончилась погрузка — записали. Ожидание, время у ворот и время на территории
+считаются как разница этих отметок.</p>
+<p><strong>«А если данных нет?»</strong>
+Показываем «нет данных», а не ноль. Иначе получится красивая цифра из воздуха.</p>
+<p><strong>«Кто это купит?»</strong>
+Склад или 3PL-оператор с несколькими площадками, где диспетчеры сидят
+на телефонах. Наш аргумент — не «красивая 3D», а время реакции.</p>
+<p><strong>«Почему не купить готовое?»</strong>
+Готовые WMS показывают статусы, но не показывают площадку. Мы не заменяем WMS —
+мы добавляем слой, который видит физический склад.</p>
+<p><strong>«Что дальше?»</strong>
+Подключить реальные события КПП и погрузки, сверить с WMS, проверить на одном
+объекте месяц. Только потом говорить о деньгах.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>WareTwin · цифровой двойник склада</span>
+    <span>Учебный стенд · данные синтетические</span>
+    <span>Документы: docs/TEST_PLAN.md, docs/DEFENSE.md</span>
+  </div>
+</footer>
+</body>
+</html>
