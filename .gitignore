@@ -35,3 +35,4 @@ backend/runs/**/last.pt
 
 # Но метрики и итоговые веса держим в репозитории
 !backend/runs/metrics.json
+.archify/
