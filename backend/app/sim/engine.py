@@ -105,8 +105,27 @@ SITE_DOCKS = {
 # --------------------------------------------------------------------------
 # Инициализация мира
 # --------------------------------------------------------------------------
+def sync_sequence(db: Session) -> None:
+    """Подтянуть счётчики кодов из базы.
+
+    После перезапуска процесса счётчики начинаются заново и могут выдать код,
+    который уже есть в базе — это ловилось как UNIQUE constraint failed.
+    """
+    trucks = db.scalars(select(Truck.code)).all()
+    ships = db.scalars(select(Shipment.code)).all()
+    truck_nums = [int(c.rsplit("-", 1)[-1]) for c in trucks
+                  if c.startswith("TRK-") and c.rsplit("-", 1)[-1].isdigit()]
+    ship_nums = [int(c.rsplit("-", 1)[-1]) for c in ships
+                 if c.startswith("#SHP-") and c.rsplit("-", 1)[-1].isdigit()]
+    if truck_nums:
+        _SEQ["truck"] = max(_SEQ["truck"], max(truck_nums))
+    if ship_nums:
+        _SEQ["ship"] = max(_SEQ["ship"], max(ship_nums))
+
+
 def ensure_world(db: Session, seed: int = 7) -> None:
     if db.scalar(select(func.count()).select_from(Site)):
+        sync_sequence(db)
         return
 
     rng = random.Random(seed)
@@ -116,13 +135,14 @@ def ensure_world(db: Session, seed: int = 7) -> None:
     from ..auth import hash_password
     from ..models import User
 
-    for username, full_name, role, password in (
-        ("admin", "Администратор стенда", "admin", "Admin123!"),
-        ("dispatcher", "Диспетчер смены", "dispatcher", "Dispatch123!"),
-        ("viewer", "Наблюдатель", "viewer", "View123!"),
-    ):
-        db.add(User(username=username, full_name=full_name, role=role,
-                    password_hash=hash_password(password), active=True))
+    if not db.scalar(select(func.count()).select_from(User)):
+        for username, full_name, role, password in (
+            ("admin", "Администратор стенда", "admin", "Admin123!"),
+            ("dispatcher", "Диспетчер смены", "dispatcher", "Dispatch123!"),
+            ("viewer", "Наблюдатель", "viewer", "View123!"),
+        ):
+            db.add(User(username=username, full_name=full_name, role=role,
+                        password_hash=hash_password(password), active=True))
     db.add_all([Sku(code=code, name=name, category=cat) for code, name, cat in SKU_SEED])
     db.flush()
 
