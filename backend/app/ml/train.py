@@ -190,15 +190,18 @@ def execute(run_id: int) -> None:
         )
 
         save(progress=92, stage="валидация", status="running")
-        metrics = getattr(result, "results_dict", {}) or {}
-        map50 = float(metrics.get("metrics/mAP50(B)") or 0)
-        map50_95 = float(metrics.get("metrics/mAP50-95(B)") or 0)
-        precision = float(metrics.get("metrics/precision(B)") or 0)
-        recall = float(metrics.get("metrics/recall(B)") or 0)
 
+        # метрики берём из отдельного прогона валидации: он честнее, чем
+        # последняя эпоха обучения, и даёт цифры по классам
         by_class: dict[str, float] = {}
+        map50 = map50_95 = precision = recall = 0.0
+        engine_note = "val"
         try:
             val = model.val(data=str(yaml_path), verbose=False, plots=False, device="cpu")
+            map50 = float(getattr(val.box, "map50", 0) or 0)
+            map50_95 = float(getattr(val.box, "map", 0) or 0)
+            precision = float(getattr(val.box, "mp", 0) or 0)
+            recall = float(getattr(val.box, "mr", 0) or 0)
             names = getattr(val, "names", {}) or {}
             raw_maps = getattr(val.box, "maps", None)
             maps = list(raw_maps) if raw_maps is not None else []
@@ -206,9 +209,31 @@ def execute(run_id: int) -> None:
                 if index < len(maps):
                     by_class[str(name)] = round(float(maps[index]), 3)
         except Exception as exc:  # noqa: BLE001
-            append_log(f"метрики по классам не получены: {exc}")
+            engine_note = "train"
+            append_log(f"валидация не удалась, берём метрики обучения: {exc}")
+            metrics = getattr(result, "results_dict", {}) or {}
+            map50 = float(metrics.get("metrics/mAP50(B)") or 0)
+            map50_95 = float(metrics.get("metrics/mAP50-95(B)") or 0)
+            precision = float(metrics.get("metrics/precision(B)") or 0)
+            recall = float(metrics.get("metrics/recall(B)") or 0)
 
         weights = project / "train" / "weights" / "best.pt"
+
+        curve = []
+        results_csv = project / "train" / "results.csv"
+        if results_csv.exists():
+            import csv
+            with results_csv.open(encoding="utf-8") as handle:
+                for row in csv.DictReader(handle):
+                    try:
+                        curve.append({
+                            "epoch": int(float(row.get("epoch") or 0)),
+                            "map50": round(float(row.get("metrics/mAP50(B)") or 0), 3),
+                            "box": round(float(row.get("train/box_loss") or 0), 3),
+                        })
+                    except (TypeError, ValueError):
+                        continue
+
         payload = {
             "map50": round(map50, 3),
             "map50_95": round(map50_95, 3),
@@ -217,7 +242,8 @@ def execute(run_id: int) -> None:
             "by_class": by_class,
             "images": images_count,
             "weights": str(weights.relative_to(ROOT)) if weights.exists() else "",
-            "engine": "ultralytics",
+            "engine": f"ultralytics ({engine_note})",
+            "curve": curve,
         }
 
         save(status="done", progress=100, stage="готово",

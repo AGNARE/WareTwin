@@ -300,5 +300,6 @@ class ModelVersion(Base):
     name: Mapped[str] = mapped_column(String(80))
     version: Mapped[str] = mapped_column(String(20), default="v1")
     map50: Mapped[float] = mapped_column(Float, default=0.0)
+    weights: Mapped[str] = mapped_column(String(300), default="")
     promoted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_abs: Mapped[float] = mapped_column(Float, default=0.0)

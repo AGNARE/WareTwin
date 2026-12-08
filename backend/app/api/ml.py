@@ -423,6 +423,7 @@ def list_models(db: Session = Depends(get_db)) -> list[dict]:
         "name": m.name,
         "version": m.version,
         "map50": m.map50,
+        "weights": m.weights,
         "promoted": m.promoted,
     } for m in rows]
 
@@ -457,12 +458,22 @@ def promote(run_id: int, payload: dict | None = None,
         name=f"waretwin-{run.model}",
         version=f"v{count + 1}",
         map50=map50,
+        weights=str(metrics.get("weights") or ""),
         promoted=True,
         created_abs=time.time(),
     )
     db.add(model)
     db.commit()
-    return {"ok": True, "model": model.name, "version": model.version, "map50": model.map50}
+
+    # детектор перечитает веса со следующего кадра
+    try:
+        from ..cv import detector
+        detector.reload()
+    except Exception:  # noqa: BLE001 — CV опционален
+        pass
+
+    return {"ok": True, "model": model.name, "version": model.version,
+            "map50": model.map50, "weights": model.weights}
 
 def ensure_ml_seed(db: Session) -> None:
     """Стартовый датасет из реальных фото объекта — чтобы ML-раздел не был пустым."""

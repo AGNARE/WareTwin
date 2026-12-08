@@ -40,9 +40,21 @@ def _decode(data_url: str) -> bytes | None:
 
 
 @router.get("/status")
-def status() -> dict:
+def status(db: Session = Depends(get_db)) -> dict:
+    from ..models import ModelVersion
+
     path = detector.model_path()
-    return {"model": str(path), "ready": detector.get_model() is not None}
+    active = db.scalar(select(ModelVersion).where(ModelVersion.promoted.is_(True)))
+    from_registry, label = detector.active_from_registry()
+    return {
+        "model": str(path),
+        "ready": detector.get_model() is not None,
+        "source": "registry" if from_registry is not None else "default",
+        "version": active.version if active else "",
+        "version_name": active.name if active else "",
+        "map50": active.map50 if active else None,
+        "label": label,
+    }
 
 
 @router.post("/detect")

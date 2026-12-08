@@ -115,7 +115,10 @@ export function KpiColumn({ state }: { state: TwinState }) {
   )
 }
 
-export function SidePanel({ state, cvReady }: { state: TwinState; cvReady: boolean | null }) {
+export function SidePanel({ state, cv }: {
+  state: TwinState
+  cv: { ready: boolean; label?: string; map50?: number | null } | null
+}) {
   const { site, kpi, inventory, docks, events, trucks } = state
 
   return (
@@ -160,7 +163,7 @@ export function SidePanel({ state, cvReady }: { state: TwinState; cvReady: boole
           </div>
         </section>
 
-        <CvCard state={state} ready={cvReady} />
+        <CvCard state={state} cv={cv} />
 
         <section className="panel card">
           <div className="card-head">
@@ -224,7 +227,11 @@ export function SidePanel({ state, cvReady }: { state: TwinState; cvReady: boole
   )
 }
 
-export function CvCard({ state, ready }: { state: TwinState; ready: boolean | null }) {
+export function CvCard({ state, cv }: {
+  state: TwinState
+  cv: { ready: boolean; label?: string; map50?: number | null } | null
+}) {
+  const ready = cv ? cv.ready : null
   const cvEvents = state.events.filter((e) => e.type === 'CV_DETECTION')
   const last = cvEvents[0]
 
@@ -237,7 +244,9 @@ export function CvCard({ state, ready }: { state: TwinState; ready: boolean | nu
         </span>
       </div>
       <div className="card-sub" style={{ marginTop: 6 }}>
-        YOLO11n · кадры генерируются из этой же сцены
+        {cv?.label
+          ? `${cv.label} · mAP@0.5 ${cv.map50 ?? '—'}`
+          : 'YOLO11n · кадры генерируются из этой же сцены'}
       </div>
       <div className="rows">
         <div className="row">

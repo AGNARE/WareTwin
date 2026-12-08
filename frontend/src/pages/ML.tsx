@@ -30,11 +30,23 @@ type Run = {
   status: string
   progress: number
   stage: string
-  metrics: Record<string, number> & { by_class?: Record<string, number>; images?: number }
+  metrics: Record<string, number> & {
+    by_class?: Record<string, number>
+    images?: number
+    weights?: string
+    curve?: { epoch: number; map50: number; box: number }[]
+  }
   demo: boolean
 }
 
-type ModelRow = { id: number; version: string; name: string; map50: number; promoted: boolean }
+type ModelRow = {
+  id: number
+  version: string
+  name: string
+  map50: number
+  weights: string
+  promoted: boolean
+}
 
 const TAB = ['datasets', 'runs', 'models'] as const
 type Tab = (typeof TAB)[number]
@@ -475,6 +487,8 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
                     ))}
                   </div>
                 ) : null}
+                {run.metrics.curve ? <Curve points={run.metrics.curve} /> : null}
+
                 <div className="ml-run-actions">
                   <button type="button" className="btn btn-small" onClick={() => promote(run.id)}>
                     В прод
@@ -498,6 +512,34 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
   )
 }
 
+function Curve({ points }: { points: { epoch: number; map50: number; box: number }[] }) {
+  if (points.length < 2) return null
+  const width = 420
+  const height = 90
+  const maxBox = Math.max(...points.map((p) => p.box), 0.001)
+  const x = (i: number) => (i / (points.length - 1)) * width
+  const yMap = (v: number) => height - v * height
+  const yBox = (v: number) => height - (v / maxBox) * height
+
+  const mapPath = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${yMap(p.map50).toFixed(1)}`).join(' ')
+  const boxPath = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${yBox(p.box).toFixed(1)}`).join(' ')
+
+  return (
+    <div className="ml-curve">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img"
+        aria-label="Динамика обучения по эпохам">
+        <path d={boxPath} fill="none" stroke="#cbd5e1" strokeWidth="1.5" strokeDasharray="4 3" />
+        <path d={mapPath} fill="none" stroke="#2563eb" strokeWidth="2" />
+      </svg>
+      <div className="ml-curve-legend">
+        <span><i className="map" /> mAP@0.5 по эпохам</span>
+        <span><i className="box" /> loss (пунктир)</span>
+        <span>{points.length} эпох</span>
+      </div>
+    </div>
+  )
+}
+
 function Models() {
   const [models, setModels] = useState<ModelRow[]>([])
   useEffect(() => {
@@ -511,13 +553,14 @@ function Models() {
         <span className="card-sub">в проде — не больше одной версии</span>
       </div>
       <table className="grid-table">
-        <thead><tr><th>Версия</th><th>Модель</th><th>mAP@0.5</th><th>Статус</th></tr></thead>
+        <thead><tr><th>Версия</th><th>Модель</th><th>mAP@0.5</th><th>Веса</th><th>Статус</th></tr></thead>
         <tbody>
           {models.map((m) => (
             <tr key={m.id}>
               <td className="mono">{m.version}</td>
               <td>{m.name}</td>
               <td>{m.map50}</td>
+              <td className="mono ml-weights">{m.weights ? m.weights.split(/[\\/]/).pop() : '—'}</td>
               <td><span className={`chip ${m.promoted ? '' : 'warn'}`}>{m.promoted ? 'в проде' : 'архив'}</span></td>
             </tr>
           ))}

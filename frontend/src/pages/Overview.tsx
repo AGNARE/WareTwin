@@ -76,13 +76,13 @@ export function Overview({ states, active, onSelect, connected, state, role }: {
   state: TwinState
   role: string
 }) {
-  const [cvReady, setCvReady] = useState<boolean | null>(null)
+  const [cvInfo, setCvInfo] = useState<{ ready: boolean; label?: string; map50?: number | null } | null>(null)
 
   useEffect(() => {
     fetch(`${API_BASE}/api/cv/status`)
-      .then((r) => r.json() as Promise<{ ready?: boolean }>)
-      .then((data) => setCvReady(Boolean(data.ready)))
-      .catch(() => setCvReady(false))
+      .then((r) => r.json() as Promise<{ ready?: boolean; label?: string; map50?: number | null }>)
+      .then((data) => setCvInfo({ ready: Boolean(data.ready), label: data.label, map50: data.map50 }))
+      .catch(() => setCvInfo({ ready: false }))
   }, [])
 
   return (
@@ -98,7 +98,7 @@ export function Overview({ states, active, onSelect, connected, state, role }: {
       />
       {role === 'admin' ? <DemoBar site={state.site.code} /> : null}
       <KpiColumn state={state} />
-      <SidePanel state={state} cvReady={cvReady} />
+      <SidePanel state={state} cv={cvInfo} />
       <QueuePanel site={state.site.code} queue={state.queue} canAct={role !== 'viewer'} />
       <ShipmentCard state={state} />
       <Legend />
