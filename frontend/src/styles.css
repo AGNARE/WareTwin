@@ -1358,3 +1358,5 @@ table.docks td.right { text-align: right; }
   .ml-stats { grid-template-columns: repeat(2, 1fr); }
   .ml-metrics { grid-template-columns: repeat(2, 1fr); }
 }
+.ml-run-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ml-run-actions .muted { font-size: 11.5px; }

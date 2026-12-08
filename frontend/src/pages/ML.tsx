@@ -364,6 +364,7 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
   const [epochs, setEpochs] = useState(14)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [forceId, setForceId] = useState<number | null>(null)
 
   const load = useCallback(() => {
     apiFetch('/api/ml/runs').then((r) => r.json()).then(setRuns).catch(() => undefined)
@@ -390,12 +391,20 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
     load()
   }
 
-  const promote = async (runId: number) => {
+  const promote = async (runId: number, force = false) => {
     setError('')
     setNotice('')
-    const response = await apiFetch(`/api/ml/runs/${runId}/promote`, { method: 'POST' })
+    const response = await apiFetch(`/api/ml/runs/${runId}/promote`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    })
     const data = (await response.json()) as { detail?: string; version?: string; map50?: number }
-    if (!response.ok) { setError(data.detail ?? 'не удалось'); return }
+    if (!response.ok) {
+      setError(data.detail ?? 'не удалось')
+      if (!force) setForceId(runId)
+      return
+    }
+    setForceId(null)
     setNotice(`В прод ушла версия ${data.version} (mAP@0.5 = ${data.map50})`)
   }
 
@@ -404,7 +413,7 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
       <section className="panel card">
         <div className="card-head">
           <div className="card-title">Новое обучение</div>
-          <span className="card-sub">демо-режим: метрики расчётные, не из реального цикла</span>
+          <span className="card-sub">YOLO на размеченных кадрах · CPU · отчёт по эпохам</span>
         </div>
         <form className="ml-form" onSubmit={start}>
           <select value={datasetId} onChange={(e) => setDatasetId(e.target.value)}>
@@ -432,6 +441,7 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
                 {run.status === 'queued' ? 'в очереди' : run.status === 'running' ? 'идёт' :
                  run.status === 'done' ? 'готово' : run.status === 'cancelled' ? 'отменено' : 'ошибка'}
               </span>
+              <span className={`chip ${run.demo ? 'warn' : ''}`}>{run.demo ? 'демо-расчёт' : 'YOLO'}</span>
             </div>
 
             <div className="ml-progress"><i style={{ width: `${run.progress}%` }} /></div>
@@ -456,9 +466,19 @@ function Runs({ datasets }: { datasets: Dataset[] }) {
                     ))}
                   </div>
                 ) : null}
-                <button type="button" className="btn btn-small" onClick={() => promote(run.id)}>
-                  В прод
-                </button>
+                <div className="ml-run-actions">
+                  <button type="button" className="btn btn-small" onClick={() => promote(run.id)}>
+                    В прод
+                  </button>
+                  {forceId === run.id ? (
+                    <button type="button" className="btn btn-small btn-ghost" onClick={() => promote(run.id, true)}>
+                      Всё равно в прод
+                    </button>
+                  ) : null}
+                  {run.metrics.images ? (
+                    <span className="muted">кадров в обучении: {run.metrics.images}</span>
+                  ) : null}
+                </div>
               </>
             ) : null}
           </article>

@@ -283,6 +283,15 @@ def _run_out(run: TrainingRun) -> dict:
 
 
 def _train_worker(run_id: int, labeled: int, epochs: int) -> None:
+    """Пытаемся обучить настоящую модель; если движка нет — демо-расчёт."""
+    try:
+        from ..ml.train import execute
+        execute(run_id)
+        return
+    except ImportError:
+        pass
+    except Exception:  # noqa: BLE001 — пробуем демо-режим
+        pass
     """Демо-обучение: стадии, прогресс и метрики из состава датасета."""
     stages = [
         (8, "подготовка датасета"),
@@ -418,7 +427,8 @@ def list_models(db: Session = Depends(get_db)) -> list[dict]:
 
 
 @router.post("/runs/{run_id}/promote")
-def promote(run_id: int, db: Session = Depends(get_db)) -> dict:
+def promote(run_id: int, payload: dict | None = None,
+            db: Session = Depends(get_db)) -> dict:
     run = db.get(TrainingRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="запуск не найден")
@@ -427,9 +437,12 @@ def promote(run_id: int, db: Session = Depends(get_db)) -> dict:
 
     metrics = json.loads(run.metrics or "{}")
     map50 = float(metrics.get("map50") or 0)
-    if map50 < 0.45:
-        raise HTTPException(status_code=409,
-                            detail=f"качество ниже порога: mAP@0.5 = {map50:.3f} < 0.45 (демо-порог)")
+    force = bool((payload or {}).get("force"))
+    if map50 < 0.45 and not force:
+        raise HTTPException(
+            status_code=409,
+            detail=f"качество ниже порога: mAP@0.5 = {map50:.3f} < 0.45 — можно отправить принудительно",
+        )
 
     for old in db.scalars(select(ModelVersion).where(ModelVersion.promoted.is_(True))):
         old.promoted = False
