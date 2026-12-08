@@ -13,6 +13,8 @@ from sqlalchemy import select
 from .api.actions import router as actions_router
 from .api.alerts import router as alerts_router
 from .api.auth import router as auth_router
+from .api.ml import ensure_ml_seed, files_router as ml_files_router
+from .api.ml import router as ml_router
 from .api.cv import router as cv_router
 from .api.export import router as export_router
 from .api.dataset import router as dataset_router
@@ -106,6 +108,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         engine.ensure_world(db)
+        ensure_ml_seed(db)
     finally:
         db.close()
 
@@ -147,6 +150,8 @@ app.include_router(actions_router)
 app.include_router(export_router)
 app.include_router(demo_router)
 app.include_router(auth_router)
+app.include_router(ml_router)
+app.include_router(ml_files_router)
 
 
 @app.get("/")

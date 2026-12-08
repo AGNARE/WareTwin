@@ -9,6 +9,7 @@ import { InboundPage } from './pages/Inbound'
 import { Inventory } from './pages/Inventory'
 import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
+import { ML } from './pages/ML'
 import { Overview } from './pages/Overview'
 import { Shipments } from './pages/Shipments'
 import { Sites } from './pages/Sites'
@@ -16,7 +17,7 @@ import { Users } from './pages/Users'
 import { useTwin } from './useTwin'
 
 type PageId = 'overview' | 'alerts' | 'sites' | 'shipments' | 'inbound' | 'inventory'
-  | 'analytics' | 'events' | 'users' | 'cameras'
+  | 'analytics' | 'events' | 'users' | 'ml' | 'cameras'
 
 const NAV: { id: PageId; label: string; hint: string; icon: string; adminOnly?: boolean }[] = [
   { id: 'overview', label: 'Обзор', hint: 'что происходит сейчас', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
@@ -28,6 +29,7 @@ const NAV: { id: PageId; label: string; hint: string; icon: string; adminOnly?: 
   { id: 'analytics', label: 'Аналитика', hint: 'динамика KPI', icon: 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6' },
   { id: 'events', label: 'Журнал', hint: 'разбор инцидентов', icon: 'M4 5h16M4 12h16M4 19h10' },
   { id: 'cameras', label: 'Камеры', hint: 'машинное зрение', icon: 'M23 7l-7 5 7 5V7zM14 5H3v14h11z' },
+  { id: 'ml', label: 'ML', hint: 'датасеты и обучение', icon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', adminOnly: true },
   { id: 'users', label: 'Пользователи', hint: 'доступ и роли', icon: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75', adminOnly: true },
 ]
 
@@ -128,7 +130,7 @@ function Workspace({ user }: { user: User }) {
       window.open('/?capture=1&fixed=1', '_blank')
       return
     }
-    if (id === 'users' && user.role !== 'admin') return
+    if ((id === 'users' || id === 'ml') && user.role !== 'admin') return
     window.location.hash = id
     setPage(id)
     if (query) setFocus({ page: id, query, nonce: Date.now() })
@@ -224,6 +226,7 @@ function Workspace({ user }: { user: User }) {
         {state && page === 'events' ? (
           <Events site={state.site.code} focus={focus?.page === 'events' ? focus.query : undefined} />
         ) : null}
+        {page === 'ml' && user.role === 'admin' ? <ML /> : null}
         {page === 'users' && user.role === 'admin' ? <Users /> : null}
       </main>
     </div>

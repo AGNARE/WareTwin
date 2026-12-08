@@ -225,3 +225,80 @@ class EventLog(Base):
     type: Mapped[str] = mapped_column(String(40))
     message: Mapped[str] = mapped_column(String(200), default="")
     severity: Mapped[str] = mapped_column(String(16), default="info")
+
+# --------------------------------------------------------------------------
+# ML-админка: датасеты, кадры, разметка, запуски обучения, версии моделей
+# --------------------------------------------------------------------------
+class Dataset(Base):
+    __tablename__ = "ml_datasets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    purpose: Mapped[str] = mapped_column(String(40), default="detection")
+    classes: Mapped[str] = mapped_column(String(300), default="truck,forklift,pallet")
+    description: Mapped[str] = mapped_column(String(300), default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_abs: Mapped[float] = mapped_column(Float, default=0.0)
+    created_by: Mapped[str] = mapped_column(String(40), default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class DatasetImage(Base):
+    __tablename__ = "ml_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("ml_datasets.id"), index=True)
+    filename: Mapped[str] = mapped_column(String(160), default="")
+    path: Mapped[str] = mapped_column(String(300), default="")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(24), default="upload")  # upload | scene
+    tags: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="unlabeled")  # unlabeled | labeled | review
+    created_abs: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class Annotation(Base):
+    __tablename__ = "ml_annotations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    image_id: Mapped[int] = mapped_column(ForeignKey("ml_images.id"), index=True)
+    label: Mapped[str] = mapped_column(String(40))
+    x: Mapped[float] = mapped_column(Float, default=0.0)
+    y: Mapped[float] = mapped_column(Float, default=0.0)
+    w: Mapped[float] = mapped_column(Float, default=0.0)
+    h: Mapped[float] = mapped_column(Float, default=0.0)
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual | auto
+    created_by: Mapped[str] = mapped_column(String(40), default="")
+
+
+class TrainingRun(Base):
+    __tablename__ = "ml_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("ml_datasets.id"), index=True)
+    model: Mapped[str] = mapped_column(String(40), default="yolo11n")
+    epochs: Mapped[int] = mapped_column(Integer, default=14)
+    imgsz: Mapped[int] = mapped_column(Integer, default=448)
+    status: Mapped[str] = mapped_column(String(16), default="queued")  # queued|running|done|failed|cancelled
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    stage: Mapped[str] = mapped_column(String(40), default="в очереди")
+    metrics: Mapped[str] = mapped_column(String(600), default="{}")
+    log: Mapped[str] = mapped_column(String(2000), default="")
+    started_abs: Mapped[float] = mapped_column(Float, default=0.0)
+    finished_abs: Mapped[float] = mapped_column(Float, default=0.0)
+    created_by: Mapped[str] = mapped_column(String(40), default="")
+    demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ModelVersion(Base):
+    __tablename__ = "ml_models"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("ml_runs.id"), index=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("ml_datasets.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    version: Mapped[str] = mapped_column(String(20), default="v1")
+    map50: Mapped[float] = mapped_column(Float, default=0.0)
+    promoted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_abs: Mapped[float] = mapped_column(Float, default=0.0)
