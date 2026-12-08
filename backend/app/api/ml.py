@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
 import random
@@ -500,3 +501,70 @@ def ensure_ml_seed(db: Session) -> None:
                             width=width, height=height, source="scene",
                             tags=tag, created_abs=time.time()))
     db.commit()
+@router.post("/datasets/{dataset_id}/frames", status_code=201)
+def add_synthetic_frame(dataset_id: int, payload: dict,
+                        db: Session = Depends(get_db)) -> dict:
+    """Кадр из 3D-сцены с готовой разметкой: координаты известны точно."""
+    ds = db.get(Dataset, dataset_id)
+    if ds is None:
+        raise HTTPException(status_code=404, detail="датасет не найден")
+
+    image_data = str(payload.get("image") or "")
+    if not image_data.startswith("data:image/"):
+        raise HTTPException(status_code=422, detail="нужен data:image в base64")
+    _, _, encoded = image_data.partition(",")
+    try:
+        raw = base64.b64decode(encoded)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"не удалось прочитать кадр: {exc}") from exc
+
+    width = int(payload.get("width") or 0)
+    height = int(payload.get("height") or 0)
+    if not width or not height:
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(raw)) as img:
+                width, height = img.size
+        except Exception:
+            width = height = 0
+
+    classes = [c.strip() for c in (ds.classes or "").split(",") if c.strip()]
+    folder = UPLOADS / f"ds{dataset_id}"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"synth-{uuid.uuid4().hex[:10]}.png"
+    path = folder / name
+    path.write_bytes(raw)
+
+    image = DatasetImage(
+        dataset_id=dataset_id,
+        filename=name,
+        path=str(path.relative_to(ROOT)),
+        width=width,
+        height=height,
+        source="scene",
+        tags=str(payload.get("tags") or ""),
+        created_abs=time.time(),
+    )
+    db.add(image)
+    db.flush()
+
+    added = 0
+    for box in payload.get("boxes") or []:
+        label = str(box.get("label", "")).strip()
+        if label not in classes:
+            continue
+        cx = float(box.get("cx", 0))
+        cy = float(box.get("cy", 0))
+        w = float(box.get("w", 0))
+        h = float(box.get("h", 0))
+        if not (0 <= cx <= 1 and 0 <= cy <= 1 and 0 < w <= 1 and 0 < h <= 1):
+            continue
+        x = max(0.0, cx - w / 2)
+        y = max(0.0, cy - h / 2)
+        db.add(Annotation(image_id=image.id, label=label, x=x, y=y, w=w, h=h,
+                          source="auto", created_by="scene"))
+        added += 1
+
+    image.status = "labeled" if added else "unlabeled"
+    db.commit()
+    return {"id": image.id, "boxes": added, "width": width, "height": height}

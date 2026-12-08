@@ -1,12 +1,13 @@
 /** Генератор синтетического датасета + проверка кадра обученным детектором. */
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { API_BASE, type TwinState } from '../api'
 import { Ground, Racks, SiteFence, Warehouse } from '../scene/Environment'
 import { Forklift, PalletStack, Truck } from '../scene/Vehicles'
 import { useTwin } from '../useTwin'
-import { collectLabels, type Label } from './boxes'
+import { CLASSES as SCENE_CLASSES, collectLabels, type Label } from './boxes'
+import { API, getToken } from '../auth'
 import { LIGHT, randomPose, type Pose } from './pose'
 
 type Shot = { url: string; labels: Label[]; width: number; height: number }
@@ -113,6 +114,9 @@ function SceneContent({ state, pose, register, onReady }: {
 export function CaptureApp() {
   const { states } = useTwin()
   const state = states['WH-01'] ?? Object.values(states)[0]
+  // ?ml=<dataset> — кадры уходят в ML-датасет с авторазметкой из сцены
+  const mlTarget = useMemo(
+    () => Number(new URLSearchParams(window.location.search).get('ml')) || 0, [])
 
   const [pose, setPose] = useState<Pose>(() => randomPose())
   const [shot, setShot] = useState<Shot | null>(null)
@@ -219,6 +223,37 @@ export function CaptureApp() {
     setShot(current)
     setDetections([])
     pushLog(`кадр: ${current.labels.length} размечено · ${Math.round(current.width)}×${Math.round(current.height)}`)
+
+    if (mlTarget) {
+      try {
+        const response = await fetch(`${API}/api/ml/datasets/${mlTarget}/frames`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${getToken() ?? ''}`,
+          },
+          body: JSON.stringify({
+            image: current.url,
+            width: current.width,
+            height: current.height,
+            tags: state?.site.code ?? '',
+            boxes: current.labels.map((label) => ({
+              label: SCENE_CLASSES[label.cls],
+              cx: label.cx,
+              cy: label.cy,
+              w: label.w,
+              h: label.h,
+            })),
+          }),
+        })
+        const data = (await response.json()) as { boxes?: number; detail?: string }
+        pushLog(response.ok
+          ? `в ML-датасет: +1 кадр, ${data.boxes ?? 0} боксов`
+          : `ML: ${data.detail ?? 'ошибка'}`)
+      } catch {
+        pushLog('ML: не удалось отправить кадр')
+      }
+    }
 
     if (!save) {
       if (useCv) await runDetect(current, next)

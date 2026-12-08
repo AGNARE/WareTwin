@@ -192,8 +192,17 @@ function DatasetView({ id, onBack }: { id: number; onBack: () => void }) {
           <h1>{data.dataset.name}</h1>
           <p>{data.dataset.classes.join(' · ')} · кадров {data.images.length}</p>
         </div>
-        <div className="page-badge">
-          размечено: <b>{data.images.filter((i) => i.status !== 'unlabeled').length}</b> из {data.images.length}
+        <div className="ml-head-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => window.open(`/?capture=1&ml=${id}`, '_blank')}
+          >
+            Сгенерировать из 3D-сцены
+          </button>
+          <div className="page-badge">
+            размечено: <b>{data.images.filter((i) => i.status !== 'unlabeled').length}</b> из {data.images.length}
+          </div>
         </div>
       </header>
 

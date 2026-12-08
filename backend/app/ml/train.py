@@ -57,13 +57,17 @@ def build_yolo_dataset(db: Session, run: TrainingRun) -> tuple[Path, int, list[s
     index = {name: i for i, name in enumerate(classes)}
     exported = 0
 
+    # YOLO ищет метки рядом с картинками по правилу images/ -> labels/,
+    # поэтому структура должна быть строго images/train и labels/train.
+    for split in ("train", "val"):
+        (target / "images" / split).mkdir(parents=True, exist_ok=True)
+        (target / "labels" / split).mkdir(parents=True, exist_ok=True)
+
+    collected: list[tuple[Path, list[str]]] = []
     for image in labeled:
         source = ROOT / image.path
         if not source.exists():
             continue
-
-        suffix = source.suffix.lower()
-        shutil.copyfile(source, target / "images" / f"{image.id}{suffix}")
 
         lines = []
         for ann in db.scalars(select(Annotation).where(Annotation.image_id == image.id)):
@@ -76,31 +80,30 @@ def build_yolo_dataset(db: Session, run: TrainingRun) -> tuple[Path, int, list[s
 
         if not lines:
             continue
-        (target / "labels" / f"{image.id}.txt").write_text("\n".join(lines), encoding="utf-8")
+        collected.append((source, lines))
         exported += 1
 
     if exported < 2:
         raise TrainError("после проверки разметки осталось меньше двух кадров")
 
-    # валидация: отдельная папка, если кадров достаточно, иначе тот же набор
+    import random as _random
+    rnd = _random.Random(run.id)
+    order = list(range(len(collected)))
+    rnd.shuffle(order)
+
     use_val = exported >= 5
-    if use_val:
-        import random as _random
-        files = sorted((target / "images").iterdir())
-        rnd = _random.Random(run.id)
-        rnd.shuffle(files)
-        cut = max(1, int(len(files) * 0.2))
-        (target / "val_images").mkdir(exist_ok=True)
-        (target / "val_labels").mkdir(exist_ok=True)
-        for file in files[:cut]:
-            shutil.move(str(file), target / "val_images" / file.name)
-            label = target / "labels" / f"{file.stem}.txt"
-            if label.exists():
-                shutil.move(str(label), target / "val_labels" / label.name)
-        train_path = str((target / "images").resolve())
-        val_path = str((target / "val_images").resolve())
-    else:
-        train_path = val_path = str((target / "images").resolve())
+    val_count = max(1, int(round(exported * 0.2))) if use_val else 0
+    val_ids = set(order[:val_count]) if use_val else set()
+
+    for position, (source, lines) in enumerate(collected):
+        split = "val" if position in val_ids else "train"
+        name = f"{position}{source.suffix.lower()}"
+        shutil.copyfile(source, target / "images" / split / name)
+        (target / "labels" / split / f"{position}.txt").write_text(
+            "\n".join(lines), encoding="utf-8")
+
+    train_path = str((target / "images" / "train").resolve())
+    val_path = str((target / "images" / "val" if use_val else target / "images" / "train").resolve())
 
     yaml = target / "data.yaml"
     names = "\n".join(f"  {i}: {name}" for i, name in enumerate(classes))
