@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WareTwin — как показать за 4 минуты</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/fonts/fonts.css" />
+<style>
+  :root {
+    --bg: #f5f7fb; --surface: #fff; --ink: #0b1220; --muted: #5b6474;
+    --line: rgba(11,18,32,.12); --line-soft: rgba(11,18,32,.07);
+    --blue: #2563eb; --warm: #e8702a; --ok: #15803d;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.62 "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 28px; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 20; background: rgba(245,247,251,.88);
+    backdrop-filter: blur(14px); border-bottom: 1px solid var(--line-soft);
+  }
+  .top-in { display: flex; align-items: center; gap: 20px; padding: 12px 0; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
+  .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff;
+          display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  nav.tabs { display: flex; gap: 4px; margin-left: auto; }
+  nav.tabs a { font-size: 12.5px; color: var(--muted); text-decoration: none; padding: 7px 11px; border-radius: 7px; }
+  nav.tabs a:hover { background: #fff; color: var(--ink); }
+
+  .hero { padding: 52px 0 20px; }
+  .eyebrow { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase;
+             color: var(--blue); font-weight: 650; margin-bottom: 16px; }
+  .eyebrow::before { content: ""; display: inline-block; width: 20px; height: 1px;
+                     background: var(--blue); margin-right: 9px; vertical-align: middle; }
+  h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.02; letter-spacing: -.04em;
+       margin: 0 0 16px; font-weight: 650; }
+  .lead { font-size: 16px; color: var(--muted); max-width: 62ch; margin: 0; }
+
+  .killer {
+    margin: 28px 0 0; padding: 22px 24px; background: var(--ink); color: #fff;
+    border-radius: 14px; font-size: 18px; line-height: 1.45; letter-spacing: -.01em;
+  }
+  .killer b { color: #ffb26b; font-weight: 600; }
+
+  section { padding: 40px 0 6px; scroll-margin-top: 66px; }
+  h2 { font-size: 26px; letter-spacing: -.03em; margin: 0 0 6px; font-weight: 650; }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 22px; }
+
+  .block {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 24px; margin: 14px 0; display: grid; gap: 14px;
+  }
+  .block-head { display: flex; align-items: baseline; gap: 12px; }
+  .num {
+    font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--blue);
+    border: 1px solid rgba(37,99,235,.35); border-radius: 6px; padding: 2px 7px;
+  }
+  .block h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+  .row { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: start; }
+  .row dt { font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase; color: #94a3b8; padding-top: 4px; line-height: 1.35; }
+  .row dd { margin: 0; font-size: 14px; }
+  .say { border-left: 3px solid var(--warm); padding: 4px 0 4px 14px; color: var(--ink); font-size: 14.5px; }
+  .say::before { content: "«"; color: var(--warm); }
+  .say::after { content: "»"; color: var(--warm); }
+  .clicks { font-size: 13.5px; }
+  .clicks code { background: #eef2f8; border-radius: 5px; padding: 1px 6px; font-size: 12.5px; }
+  .proof { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--ok); }
+
+  .stories { display: grid; gap: 14px; }
+  .story { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .story h3 { margin: 0 0 8px; font-size: 16px; }
+  .story p { margin: 0 0 8px; font-size: 14px; color: #334155; }
+  .story .fix { font-size: 13px; color: var(--ok); }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line);
+          border-radius: 12px; overflow: hidden; font-size: 13.5px; }
+  th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  th { background: #eef2f8; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--blue); }
+
+  .avoid { display: grid; gap: 10px; }
+  .avoid div { background: #fff; border: 1px solid #fecaca; border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+  .avoid b { color: #b91c1c; }
+
+  footer { border-top: 1px solid var(--line); margin-top: 44px; padding: 22px 0 40px; }
+  footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+
+  @media print {
+    header.top, nav.tabs { display: none; }
+    body { background: #fff; font-size: 10.5pt; }
+    section { padding: 12px 0; }
+    .block, .story, table { break-inside: avoid; }
+    .killer { background: #111; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 0 16px; }
+    nav.tabs { display: none; }
+    .row { grid-template-columns: 1fr; gap: 4px; }
+    .row dt { padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand"><span class="mark">W</span> WareTwin</div>
+    <nav class="tabs">
+      <a href="#strong">Пять блоков</a>
+      <a href="#stories">Истории</a>
+      <a href="#route">Маршрут</a>
+      <a href="#avoid">Чего не говорить</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap hero">
+  <div class="eyebrow">Показ · 4 минуты</div>
+  <h1>Как показать WareTwin</h1>
+  <p class="lead">
+    Порядок действий, точные клики и фразы. Рассчитано на четыре минуты: если
+    уложиться — останется время на вопросы, а они будут.
+  </p>
+  <div class="killer">
+    У нас не картинка склада. У нас цикл: <b>сцена → размеченные кадры → обученная
+    модель → детекции → события → снова сцена</b>. Каждый шаг проверяем и каждый
+    можно показать.
+  </div>
+</div>
+
+<section id="strong">
+  <div class="wrap">
+    <h2>Пять блоков, которые стоит показать</h2>
+    <p class="sub">Порядок — от самого эффектного к самому спокойному.</p>
+
+    <article class="block">
+      <div class="block-head"><span class="num">01</span><h3>Авторазметка из 3D-сцены</h3></div>
+      <div class="row"><dt>Что делать</dt><dd class="clicks">
+        Войти админом → <code>ML</code> → открыть датасет → <code>Сгенерировать из 3D-сцены</code>
+        → в новой вкладке нажать <code>+20 кадров</code> → вернуться в датасет.
+      </dd></div>
+      <div class="row"><dt>Что сказать</dt><dd>
+        <div class="say">Разметка обычно съедает 80% времени ML-проекта и стоит денег.
+        Здесь её нет: кадр рендерится из нашей же сцены, координаты объектов известны
+        точно — боксы получаются бесплатно и без ошибок человека.</div>
+      </dd></div>
+      <div class="row"><dt>Почему сильно</dt><dd>
+        Единственное место, где видно, что мы понимаем ML-процесс, а не просто вызвали библиотеку.
+      </dd></div>
+      <div class="row"><dt>Доказательство</dt><dd class="proof">25 кадров · 72 бокса за пару минут</dd></div>
+    </article>
+
+    <article class="block">
+      <div class="block-head"><span class="num">02</span><h3>Обучение за минуту — с честными метриками</h3></div>
+      <div class="row"><dt>Что делать</dt><dd class="clicks">
+        Вкладка <code>Обучение</code> → выбрать датасет → <code>Запустить</code> →
+        дождаться статуса «готово» → показать график и метрики.
+      </dd></div>
+      <div class="row"><dt>Что сказать</dt><dd>
+        <div class="say">Двенадцать эпох на процессоре — сорок пять секунд. Метрики не
+        нарисованы: это отдельный прогон валидации. И сразу видно слабое место —
+        паллеты почти не попадают в кадр, поэтому у класса ноль.</div>
+      </dd></div>
+      <div class="row"><dt>Почему сильно</dt><dd>
+        Видно и успех, и ограничение. Верят тому, кто сам называет слабое место.
+      </dd></div>
+      <div class="row"><dt>Доказательство</dt><dd class="proof">mAP@0.5 0.57 · truck 0.65 · forklift 0.71 · pallet 0.00</dd></div>
+    </article>
+
+    <article class="block">
+      <div class="block-head"><span class="num">03</span><h3>Модель реально уходит в работу</h3></div>
+      <div class="row"><dt>Что делать</dt><dd class="clicks">
+        В карточке запуска нажать <code>В прод</code> → открыть <code>Обзор</code> →
+        найти карточку «Машинное зрение».
+      </dd></div>
+      <div class="row"><dt>Что сказать</dt><dd>
+        <div class="say">Кнопка не меняет статус в таблице. Она записывает путь к весам,
+        а детектор перечитывает модель из реестра — со следующего кадра работает новая
+        версия. Это разница между «мы обучили» и «мы внедрили».</div>
+      </dd></div>
+      <div class="row"><dt>Почему сильно</dt><dd>
+        Проверяется на месте: в карточке видно имя версии и её качество.
+      </dd></div>
+      <div class="row"><dt>Доказательство</dt><dd class="proof">waretwin-yolo11n v3 · mAP@0.5 0.573 · source: registry</dd></div>
+    </article>
+
+    <article class="block">
+      <div class="block-head"><span class="num">04</span><h3>Событие → экран → действие</h3></div>
+      <div class="row"><dt>Что делать</dt><dd class="clicks">
+        <code>Обзор</code> → в «Очереди на КПП» клик по машине → выбрать свободный
+        подходящий док → <code>Назначить</code> → открыть <code>Журнал</code>.
+      </dd></div>
+      <div class="row"><dt>Что сказать</dt><dd>
+        <div class="say">Диспетчер не звонит на площадку: он видит, что у третьего дока,
+        и действует здесь же. Занятый док нажать нельзя — откажет сервер, а не кнопка.</div>
+      </dd></div>
+      <div class="row"><dt>Почему сильно</dt><dd>
+        Это ядро продукта: не отчёт, а действие с проверкой и записью в журнал.
+      </dd></div>
+      <div class="row"><dt>Доказательство</dt><dd class="proof">6 событий: КПП → назначение → стыковка → погрузка → отъезд → выезд</dd></div>
+    </article>
+
+    <article class="block">
+      <div class="block-head"><span class="num">05</span><h3>Повторяемость показа</h3></div>
+      <div class="row"><dt>Что делать</dt><dd class="clicks">
+        Наверху справа <code>Сброс всех площадок</code> → подтвердить → сценарий начинается заново.
+      </dd></div>
+      <div class="row"><dt>Что сказать</dt><dd>
+        <div class="say">Детерминированный seed: показ не зависит от того, как удачно
+        сложилась случайность. Я могу показать одно и то же дважды.</div>
+      </dd></div>
+      <div class="row"><dt>Почему сильно</dt><dd>
+        Демо, которое нельзя сломать «неудачным запуском», — редкость.
+      </dd></div>
+      <div class="row"><dt>Доказательство</dt><dd class="proof">два сброса подряд → одинаковое состояние</dd></div>
+    </article>
+  </div>
+</section>
+
+<section id="stories">
+  <div class="wrap">
+    <h2>Две истории про баги — они добавляют доверия</h2>
+    <p class="sub">Рассказать коротко, по одной фразе на причину и результат.</p>
+
+    <div class="stories">
+      <article class="story">
+        <h3>Метрики всегда были нулевые</h3>
+        <p>
+          Обучение запускалось, но mAP каждый раз 0.000. Причина оказалась в выгрузке:
+          валидация раскладывалась в <code>val_images/val_labels</code>, а YOLO ищет метки
+          по правилу <code>images/ → labels/</code>. Валидация не находила ни одной метки —
+          и любая модель получала ноль.
+        </p>
+        <p class="fix">Исправил структуру каталогов → mAP 0.67 за первый же прогон.</p>
+      </article>
+
+      <article class="story">
+        <h3>Наблюдатель мог назначить док</h3>
+        <p>
+          В роли «Наблюдатель» кнопка «Назначить» оставалась активной: клиент подставлял
+          <code>role: dispatcher</code> жёстко, и сервер не мог отличить роли.
+        </p>
+        <p class="fix">Клиент отправляет реальную роль, сервер отвечает 403, кнопка стала «Только просмотр».</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="route">
+  <div class="wrap">
+    <h2>Маршрут на 4 минуты</h2>
+    <p class="sub">Время, действие, фраза. Если торопят — режь с конца.</p>
+    <table>
+      <thead><tr><th>Время</th><th>Что делаешь</th><th>Что говоришь</th></tr></thead>
+      <tbody>
+        <tr><td>0:00–0:20</td><td>Открыть лендинг, прокрутить один экран</td><td>«Это цифровой двойник склада: площадка, очередь, действия»</td></tr>
+        <tr><td>0:20–1:00</td><td>Войти админом → <code>Обзор</code>, покрутить сцену</td><td>«Один экран вместо восьми камер: видно, что у каждого дока»</td></tr>
+        <tr><td>1:00–1:30</td><td>Клик по машине → назначить док → <code>Журнал</code></td><td>«Действие с проверкой: занятый док не пройдёт, всё пишется в журнал»</td></tr>
+        <tr><td>1:30–2:10</td><td><code>ML</code> → датасет → <code>Сгенерировать из 3D-сцены</code></td><td>«Разметка бесплатно: координаты известны из сцены»</td></tr>
+        <tr><td>2:10–2:50</td><td><code>Обучение</code> → запуск → метрики и график</td><td>«45 секунд на CPU, метрики из валидации, слабый класс называю сам»</td></tr>
+        <tr><td>2:50–3:20</td><td><code>В прод</code> → <code>Обзор</code> → карточка CV</td><td>«Модель уже в работе: версия и качество видны на экране»</td></tr>
+        <tr><td>3:20–3:40</td><td><code>Сброс</code></td><td>«Показ воспроизводим — можно повторить при вас»</td></tr>
+        <tr><td>3:40–4:00</td><td>Войти наблюдателем</td><td>«Права проверяет сервер: кнопки действий исчезают, действие отклоняется»</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="avoid">
+  <div class="wrap">
+    <h2>Чего не говорить</h2>
+    <div class="avoid">
+      <div><b>«Это можно внедрить завтра»</b> — нет. Это стенд на синтетике, без реальных камер и WMS.</div>
+      <div><b>«Модель видит всё»</b> — паллеты 0.0. Лучше назвать самому, чем услышать вопрос.</div>
+      <div><b>«Фото → 3D автоматически»</b> — нет. Нужна съёмка, обмер и ручная сборка планировки.</div>
+      <div><b>«Мы заменим WMS»</b> — нет. Мы слой наблюдения и действий, а не учёт.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Если спросят</h2>
+    <table>
+      <thead><tr><th>Вопрос</th><th>Ответ</th></tr></thead>
+      <tbody>
+        <tr><td>Откуда цифры</td><td>Из событий: время прибытия, стыковки, начала и конца погрузки, отъезда. Метрики — разницы этих отметок.</td></tr>
+        <tr><td>Почему модель слабая</td><td>Мало данных и паллеты почти не видны. Лечится датасетом, а не моделью.</td></tr>
+        <tr><td>Это безопасно</td><td>Пароли — PBKDF2, токен подписан, роли проверяются на сервере. Для прода нужен HTTPS и секреты в окружении.</td></tr>
+        <tr><td>Что дальше</td><td>Редактор планировки по фото и обмерам, больше кадров, деплой модели на конкретную камеру.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>WareTwin · цифровой двойник склада</span>
+    <span>Учебный стенд · данные синтетические</span>
+    <span>Полный отчёт: /defense.html</span>
+  </div>
+</footer>
+</body>
+</html>
