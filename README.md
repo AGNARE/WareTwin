@@ -1,3 +1,32 @@
+# WareTwin — Real-Time Warehouse Digital Twin
+
+WareTwin is a full-stack prototype that visualizes simulated warehouse logistics in an interactive 3D control room. It explores how event-driven data and real-time updates can make warehouse activity easier to monitor and understand.
+
+### Key features
+- Simulated truck arrivals, loading docks, forklifts and pallet movements.
+- Backend-driven warehouse state with real-time WebSocket updates and HTTP fallback.
+- Interactive 3D visualization, event history and operational indicators.
+- Experimental computer-vision pipeline for synthetic data and detection-to-event processing.
+- Automated tests for simulation, API, WebSocket and other backend components.
+
+### Technology stack
+| Layer | Technologies |
+| --- | --- |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic 2 |
+| Database | SQLite (development), PostgreSQL |
+| Frontend | React 18, TypeScript, Vite |
+| 3D visualization | Three.js, React Three Fiber, drei |
+| Real-time | WebSocket, asyncio |
+| Experimental computer vision | YOLO, synthetic datasets |
+
+**Architecture:** Python simulation → FastAPI state and event API → WebSocket → React/Three.js visualization.
+
+**Project status:** research and demonstration prototype based on simulated operations, not a deployed warehouse system.
+
+---
+
+## Detailed technical documentation (Russian)
+
 # WareTwin — цифровой двойник склада
 
 3D-диспетчерская склада: изометрическая сцена, которая живёт по данным бекенда.
